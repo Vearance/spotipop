@@ -1,0 +1,157 @@
+:root {
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #e9e7f2;
+  background: #17151f;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 260px;
+  min-height: 120px;
+  margin: 0;
+  background: #17151f;
+}
+
+button {
+  font: inherit;
+}
+
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  padding: 22px 24px 16px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgb(139 92 246 / 14%), transparent 46%),
+    #17151f;
+}
+
+.app-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(203 183 255 / 30%);
+  border-radius: 12px;
+  background: linear-gradient(145deg, #9b78ef, #6746b7);
+  box-shadow: 0 5px 18px rgb(103 70 183 / 28%);
+  color: white;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.brand-copy {
+  min-width: 0;
+}
+
+.brand-copy h1 {
+  margin: 0;
+  color: #f7f5ff;
+  font-size: 15px;
+  font-weight: 680;
+  letter-spacing: 0.01em;
+}
+
+.brand-copy p {
+  margin: 3px 0 0;
+  color: #9894a8;
+  font-size: 11px;
+}
+
+.connection-indicator {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 7px 9px;
+  border: 1px solid rgb(177 169 200 / 13%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 3%);
+  color: #b5b0c3;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.connection-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #efb567;
+  box-shadow: 0 0 9px rgb(239 181 103 / 40%);
+}
+
+.connection-indicator.is-waiting .connection-dot {
+  background: #6fd6a6;
+  box-shadow: 0 0 9px rgb(111 214 166 / 42%);
+}
+
+.lyrics-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding: 26px 2px 24px;
+}
+
+.stage-eyebrow {
+  color: #8e899e;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.16em;
+}
+
+.empty-title {
+  max-width: 450px;
+  margin: 14px 0 0;
+  color: #f4f1ff;
+  font-size: clamp(21px, 5vw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.13;
+}
+
+.empty-description {
+  max-width: 360px;
+  margin: 10px 0 0;
+  color: #a29daf;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.app-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 11px;
+  border-top: 1px solid rgb(177 169 200 / 12%);
+  color: #777286;
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+}
+
+.footer-version {
+  color: #908b9f;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
