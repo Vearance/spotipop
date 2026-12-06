@@ -99,7 +99,7 @@ button {
   box-shadow: 0 0 9px rgb(239 181 103 / 40%);
 }
 
-.connection-indicator.is-waiting .connection-dot {
+.connection-indicator.is-connected .connection-dot {
   background: #6fd6a6;
   box-shadow: 0 0 9px rgb(111 214 166 / 42%);
 }

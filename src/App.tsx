@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 
-type ConnectionStatus = "waitingForSpotify";
+type ConnectionStatus = "connected" | "waitingForSpotify" | "unavailable";
 
 function App() {
   const [status, setStatus] = useState<ConnectionStatus | "starting" | "unavailable">("starting");
@@ -24,11 +24,14 @@ function App() {
   }, []);
 
   const isWaiting = status === "waitingForSpotify";
+  const isConnected = status === "connected";
   const statusLabel = isWaiting
     ? "Waiting for Spotify"
-    : status === "starting"
-      ? "Starting SpotiPop"
-      : "Desktop connection unavailable";
+    : isConnected
+      ? "Spotify connected"
+      : status === "starting"
+        ? "Starting SpotiPop"
+        : "Desktop connection unavailable";
 
   return (
     <main className="app-shell">
@@ -40,7 +43,7 @@ function App() {
           <h1>SpotiPop</h1>
           <p>Lyrics, right where you need them.</p>
         </div>
-        <span className={`connection-indicator ${isWaiting ? "is-waiting" : ""}`}>
+        <span className={`connection-indicator ${isWaiting || isConnected ? "is-connected" : ""}`}>
           <span className="connection-dot" aria-hidden="true" />
           <span>{statusLabel}</span>
         </span>
@@ -49,14 +52,22 @@ function App() {
       <section className="lyrics-stage" aria-live="polite" aria-atomic="true">
         <span className="stage-eyebrow">NOW PLAYING</span>
         <p className="empty-title">
-          {isWaiting ? "Your next song" : status === "starting" ? "Getting things ready" : "App connection issue"}
+          {isWaiting
+            ? "Your next song"
+            : isConnected
+              ? "Ready for playback"
+              : status === "starting"
+                ? "Getting things ready"
+                : "App connection issue"}
         </p>
         <p className="empty-description">
           {isWaiting
             ? "Play something in Spotify and your lyrics will show up here."
-            : status === "unavailable"
-              ? "Restart SpotiPop and try again."
-              : "Connecting to the SpotiPop desktop service."}
+            : isConnected
+              ? "SpotiPop is ready to receive Spotify playback."
+              : status === "unavailable"
+                ? "Restart SpotiPop and try again."
+                : "Connecting to the SpotiPop desktop service."}
         </p>
       </section>
 

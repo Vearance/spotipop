@@ -1,8 +1,10 @@
-# SpotiPop
+# spotipop
 
 Spotify lyrics in a floating Windows desktop window.
 
-SpotiPop is built with Tauri 2, React, TypeScript, and Rust. The Spotify integration will use a Spicetify companion extension and a local, loopback-only bridge.
+reference: credit to [lyricise by Jason](https://github.com/JasonLovesDoggo/lyricise)
+
+spotipop is built with Tauri 2, React, TypeScript, and Rust. The Spotify integration will use a Spicetify companion extension and a local, loopback-only bridge.
 
 ## Current status
 
