@@ -1,0 +1,132 @@
+name: SpotiPop Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (for example, v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spotipop-release-${{ inputs.version || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Validate release and scaffold
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+            throw 'Use a release version such as v0.1.0.'
+          }
+          if ($env:GITHUB_REF -ne 'refs/heads/main') {
+            throw 'Run releases from main.'
+          }
+          $required = @(
+            '.node-version',
+            'package.json',
+            'pnpm-lock.yaml',
+            'src-tauri/Cargo.toml',
+            'src-tauri/Cargo.lock',
+            'src-tauri/tauri.conf.json'
+          )
+          $missing = $required | Where-Object { -not (Test-Path $_) }
+          if ($missing) {
+            throw "The Tauri project is not scaffolded yet. Missing: $($missing -join ', ')."
+          }
+          $version = $env:RELEASE_TAG.TrimStart('v')
+          $frontendVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tauriVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($frontendVersion -ne $version -or $tauriVersion -ne $version) {
+            throw "Release tag $version must match package.json ($frontendVersion) and tauri.conf.json ($tauriVersion)."
+          }
+          $existing = git ls-remote --tags origin "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not query the remote Git tags.'
+          }
+          if ($existing) {
+            throw "Release tag $env:RELEASE_TAG already exists."
+          }
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run frontend checks
+        run: pnpm test
+
+      - name: Run Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Windows installers
+        run: pnpm tauri build
+
+      - name: Verify installers and generate checksums
+        shell: pwsh
+        run: |
+          $bundle = 'src-tauri/target/release/bundle'
+          $installers = Get-ChildItem $bundle -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.msi') }
+          if (-not $installers) {
+            throw "No Windows installer (.exe or .msi) was produced under $bundle."
+          }
+          $checksums = foreach ($file in $installers) {
+            $hash = Get-FileHash $file.FullName -Algorithm SHA256
+            "$($hash.Hash.ToLowerInvariant())  $($file.Name)"
+          }
+          $checksums | Set-Content "$bundle/SHA256SUMS.txt" -Encoding ascii
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spotipop-windows-release
+          path: src-tauri/target/release/bundle/**
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: spotipop-windows-release
+          path: release
+
+      - name: Publish draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.version }}
+        shell: bash
+        run: |
+          gh release create "$RELEASE_TAG" --repo "$GH_REPO" --target "$GITHUB_SHA" --title "SpotiPop $RELEASE_TAG" --draft --generate-notes
+          while IFS= read -r -d '' file; do
+            gh release upload "$RELEASE_TAG" --repo "$GH_REPO" "$file"
+          done < <(find release -type f -print0)
+          printf 'Draft release prepared: %s\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
