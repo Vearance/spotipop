@@ -1,6 +1,7 @@
 pub mod bridge;
 pub mod domain;
 pub mod playback;
+pub mod single_instance;
 
 use std::{
     cell::Cell,
@@ -10,15 +11,27 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bridge::BridgeService;
+use bridge::{BridgeService, WindowAction};
 use domain::{LyricLine, LyricStatus, Snapshot};
 use playback::PlaybackState;
+use single_instance::SingleInstanceGuard;
 use slint::{ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 
 slint::include_modules!();
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let preview_mode = env::args().any(|argument| argument == "--demo");
+    let instance_guard = if preview_mode {
+        None
+    } else {
+        match SingleInstanceGuard::acquire()? {
+            Some(guard) => Some(guard),
+            None => {
+                BridgeService::activate_existing_instance()?;
+                return Ok(());
+            }
+        }
+    };
     let bridge = if preview_mode {
         None
     } else {
@@ -112,14 +125,24 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             return;
         };
 
-        let toggle_requested = timer_bridge
-            .as_ref()
-            .is_some_and(|bridge| bridge.lock().is_ok_and(|service| service.try_toggle()));
-        if toggle_requested {
-            let next_visibility = !timer_visible.get();
-            if set_window_visibility(&window, next_visibility) {
-                timer_visible.set(next_visibility);
+        let window_action = timer_bridge.as_ref().and_then(|bridge| {
+            bridge
+                .lock()
+                .ok()
+                .and_then(|service| service.try_window_action())
+        });
+        match window_action {
+            Some(WindowAction::Toggle) => {
+                let next_visibility = !timer_visible.get();
+                if set_window_visibility(&window, next_visibility) {
+                    timer_visible.set(next_visibility);
+                }
             }
+            Some(WindowAction::Activate) if set_window_visibility(&window, true) => {
+                timer_visible.set(true);
+            }
+            Some(WindowAction::Activate) => {}
+            None => {}
         }
 
         let now = Instant::now();
@@ -143,6 +166,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     window.run()?;
     drop(timer);
     drop(tray);
+    drop(window);
+    drop(playback);
+    drop(bridge);
+    drop(instance_guard);
     Ok(())
 }
 

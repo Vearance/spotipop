@@ -1,10 +1,10 @@
 use std::{
     env, fs,
-    io::Write,
-    net::{Ipv4Addr, SocketAddr, TcpListener},
+    io::{BufRead, BufReader, Write},
+    net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     path::PathBuf,
     sync::{Arc, Mutex, mpsc::Sender},
-    thread,
+    thread::{self, JoinHandle},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -33,7 +33,10 @@ const MAX_HEADER_FIELD_BYTES: usize = 4_096;
 const MAX_HEADER_LIST_BYTES: usize = 8_192;
 const MAX_REQUESTS_PER_SECOND: u16 = 120;
 const SEEK_COMMAND_LIFETIME: Duration = Duration::from_secs(2);
-const PREFLIGHT_PATHS: [&str; 4] = ["/snapshot", "/command", "/health", "/toggle"];
+const PREFLIGHT_PATHS: [&str; 5] = ["/snapshot", "/command", "/health", "/toggle", "/activate"];
+const ACTIVATION_RETRY_WINDOW: Duration = Duration::from_secs(3);
+const ACTIVATION_RETRY_INTERVAL: Duration = Duration::from_millis(100);
+const ACTIVATION_CONNECT_TIMEOUT: Duration = Duration::from_millis(200);
 
 #[derive(Clone)]
 struct BridgeState {
@@ -42,7 +45,13 @@ struct BridgeState {
     health: Arc<Mutex<BridgeHealth>>,
     command: Arc<Mutex<Option<PendingCommand>>>,
     request_limiter: Arc<Mutex<RequestLimiter>>,
-    toggle_sender: Sender<()>,
+    window_sender: Sender<WindowAction>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WindowAction {
+    Toggle,
+    Activate,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -121,12 +130,15 @@ pub enum BridgeError {
     Listener(#[source] std::io::Error),
     #[error("could not start the local bridge thread")]
     Thread(#[source] std::io::Error),
+    #[error("SpotiPop is already running but could not activate its window")]
+    Activation,
 }
 
 pub struct BridgeService {
     state: BridgeState,
     shutdown: Option<oneshot::Sender<()>>,
-    toggle_receiver: std::sync::mpsc::Receiver<()>,
+    server_thread: Option<JoinHandle<()>>,
+    window_receiver: std::sync::mpsc::Receiver<WindowAction>,
 }
 
 impl BridgeService {
@@ -147,17 +159,17 @@ impl BridgeService {
             .build()
             .map_err(BridgeError::Runtime)?;
         let (shutdown_sender, shutdown_receiver) = oneshot::channel();
-        let (toggle_sender, toggle_receiver) = std::sync::mpsc::channel();
+        let (window_sender, window_receiver) = std::sync::mpsc::channel();
         let state = BridgeState {
             token: token.into(),
             playback: Arc::new(Mutex::new(PlaybackState::default())),
             health: Arc::new(Mutex::new(BridgeHealth::default())),
             command: Arc::new(Mutex::new(None)),
             request_limiter: Arc::new(Mutex::new(RequestLimiter::default())),
-            toggle_sender,
+            window_sender,
         };
         let server_state = state.clone();
-        thread::Builder::new()
+        let server_thread = thread::Builder::new()
             .name("spotipop-loopback-bridge".into())
             .spawn(move || {
                 runtime.block_on(async move {
@@ -178,7 +190,8 @@ impl BridgeService {
         Ok(Self {
             state,
             shutdown: Some(shutdown_sender),
-            toggle_receiver,
+            server_thread: Some(server_thread),
+            window_receiver,
         })
     }
 
@@ -186,8 +199,28 @@ impl BridgeService {
         Arc::clone(&self.state.playback)
     }
 
-    pub fn try_toggle(&self) -> bool {
-        self.toggle_receiver.try_recv().is_ok()
+    pub fn try_window_action(&self) -> Option<WindowAction> {
+        self.window_receiver.try_recv().ok()
+    }
+
+    pub fn activate_existing_instance() -> Result<(), BridgeError> {
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, BRIDGE_PORT));
+        let deadline = Instant::now() + ACTIVATION_RETRY_WINDOW;
+
+        while Instant::now() < deadline {
+            if let Some(token) = load_existing_token()? {
+                match send_activation(address, &token, ACTIVATION_CONNECT_TIMEOUT) {
+                    Ok(()) => return Ok(()),
+                    Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                        return Err(BridgeError::Activation);
+                    }
+                    Err(_) => {}
+                }
+            }
+            thread::sleep(ACTIVATION_RETRY_INTERVAL);
+        }
+
+        Err(BridgeError::Activation)
     }
 
     pub fn enqueue_seek(&self, track_id: &str, position: f64) -> bool {
@@ -221,11 +254,50 @@ impl Drop for BridgeService {
         if let Some(shutdown) = self.shutdown.take() {
             let _ = shutdown.send(());
         }
+        if let Some(server_thread) = self.server_thread.take() {
+            let _ = server_thread.join();
+        }
     }
 }
 
 fn bind_listener(address: SocketAddr) -> Result<TcpListener, BridgeError> {
     TcpListener::bind(address).map_err(|source| BridgeError::Bind { address, source })
+}
+
+fn load_existing_token() -> Result<Option<String>, BridgeError> {
+    let app_data = env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .ok_or(BridgeError::MissingAppData)?;
+    match fs::read_to_string(app_data.join("SpotiPop").join("bridge-token")) {
+        Ok(token) => validate_stored_token(token).map(Some),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(BridgeError::TokenIo(error)),
+    }
+}
+
+fn send_activation(address: SocketAddr, token: &str, timeout: Duration) -> std::io::Result<()> {
+    let mut stream = TcpStream::connect_timeout(&address, timeout)?;
+    stream.set_read_timeout(Some(timeout))?;
+    stream.set_write_timeout(Some(timeout))?;
+    write!(
+        stream,
+        "POST /activate HTTP/1.1\r\nHost: 127.0.0.1:{BRIDGE_PORT}\r\nAuthorization: Bearer {token}\r\nX-SpotiPop-Protocol: {BRIDGE_PROTOCOL_VERSION}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+    )?;
+
+    let mut status_line = String::new();
+    BufReader::new(stream).read_line(&mut status_line)?;
+    if status_line.starts_with("HTTP/1.1 204 ") {
+        Ok(())
+    } else if status_line.starts_with("HTTP/1.1 403 ") || status_line.starts_with("HTTP/1.1 426 ") {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "the running SpotiPop instance rejected activation",
+        ))
+    } else {
+        Err(std::io::Error::other(
+            "the running SpotiPop instance is unavailable",
+        ))
+    }
 }
 
 fn router(state: BridgeState) -> Router {
@@ -234,6 +306,7 @@ fn router(state: BridgeState) -> Router {
         .route("/command", get(get_command).options(preflight))
         .route("/health", get(get_health).options(preflight))
         .route("/toggle", post(toggle_window).options(preflight))
+        .route("/activate", post(activate_window).options(preflight))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn(add_cors_headers))
@@ -385,7 +458,15 @@ async fn get_health(State(state): State<BridgeState>) -> Response {
 }
 
 async fn toggle_window(State(state): State<BridgeState>) -> StatusCode {
-    if state.toggle_sender.send(()).is_ok() {
+    queue_window_action(&state, WindowAction::Toggle)
+}
+
+async fn activate_window(State(state): State<BridgeState>) -> StatusCode {
+    queue_window_action(&state, WindowAction::Activate)
+}
+
+fn queue_window_action(state: &BridgeState, action: WindowAction) -> StatusCode {
+    if state.window_sender.send(action).is_ok() {
         StatusCode::NO_CONTENT
     } else {
         StatusCode::SERVICE_UNAVAILABLE
@@ -480,14 +561,14 @@ mod tests {
     use tower::ServiceExt;
 
     fn test_state() -> BridgeState {
-        let (toggle_sender, _) = std::sync::mpsc::channel();
+        let (window_sender, _) = std::sync::mpsc::channel();
         BridgeState {
             token: Arc::from("0123456789abcdef0123456789abcdef"),
             playback: Arc::new(Mutex::new(PlaybackState::default())),
             health: Arc::new(Mutex::new(BridgeHealth::default())),
             command: Arc::new(Mutex::new(None)),
             request_limiter: Arc::new(Mutex::new(RequestLimiter::default())),
-            toggle_sender,
+            window_sender,
         }
     }
 
@@ -615,6 +696,28 @@ mod tests {
         );
         let unauthorized = request(None);
         assert!(unauthorized.starts_with("HTTP/1.1 403 Forbidden"));
+    }
+
+    #[test]
+    fn secondary_instance_activation_reaches_the_live_bridge() {
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .expect("ephemeral loopback port is available");
+        let address = listener
+            .local_addr()
+            .expect("listener address is available");
+        let service = BridgeService::start_with_listener(
+            listener,
+            "0123456789abcdef0123456789abcdef".to_owned(),
+        )
+        .expect("bridge server starts");
+
+        send_activation(
+            address,
+            "0123456789abcdef0123456789abcdef",
+            Duration::from_secs(2),
+        )
+        .expect("authenticated activation request succeeds");
+        assert_eq!(service.try_window_action(), Some(WindowAction::Activate));
     }
 
     #[tokio::test]
@@ -747,11 +850,12 @@ mod tests {
             .unwrap()
             .accept(snapshot, Instant::now(), 0.0)
             .expect("snapshot validates");
-        let (_toggle_sender, toggle_receiver) = std::sync::mpsc::channel();
+        let (_window_sender, window_receiver) = std::sync::mpsc::channel();
         let service = BridgeService {
             state: state.clone(),
             shutdown: None,
-            toggle_receiver,
+            server_thread: None,
+            window_receiver,
         };
 
         assert!(!service.enqueue_seek("spotify:track:other", 1_000.0));
@@ -780,7 +884,7 @@ mod tests {
     async fn toggle_route_notifies_the_ui_event_receiver() {
         let (sender, receiver) = std::sync::mpsc::channel();
         let mut state = test_state();
-        state.toggle_sender = sender;
+        state.window_sender = sender;
         let response = send(
             router(state),
             Method::POST,
@@ -790,7 +894,25 @@ mod tests {
         )
         .await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
-        assert!(receiver.try_recv().is_ok());
+        assert_eq!(receiver.try_recv(), Ok(WindowAction::Toggle));
+    }
+
+    #[tokio::test]
+    async fn activate_route_queues_show_action() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let mut state = test_state();
+        state.window_sender = sender;
+        let response = send(
+            router(state),
+            Method::POST,
+            "/activate",
+            Some("0123456789abcdef0123456789abcdef"),
+            Body::from("{}"),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(receiver.try_recv(), Ok(WindowAction::Activate));
     }
 
     #[tokio::test]

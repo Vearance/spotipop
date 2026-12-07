@@ -85,9 +85,13 @@ Before the first accepted snapshot, `received` is `false` and optional fields ar
 
 The companion sends an authenticated empty JSON object (`{}`); the current handler does not require or inspect a request body. It queues a window-visibility toggle and returns `204 No Content`. The route returns `503 Service Unavailable` when the UI event receiver has stopped. This route does not start the app; launch SpotiPop separately first.
 
+### `POST /activate`
+
+A second SpotiPop process sends an authenticated empty JSON object (`{}`). The route queues a show/activate action (it does not toggle a visible window) and returns `204 No Content`. The single-instance guard keeps the secondary process alive while the primary initializes its token and bridge, then exits once activation succeeds or the retry window expires.
+
 ## CORS / browser preflight
 
-The bridge answers unauthenticated `OPTIONS` preflight requests for `/snapshot`, `/command`, `/health`, and `/toggle`. Allowed request headers include `Authorization`, `Content-Type`, and `X-SpotiPop-Protocol`. The response enables Private Network Access for the Spotify client origin. Preflight does not imply that the corresponding route is unauthenticated.
+The bridge answers unauthenticated `OPTIONS` preflight requests for `/snapshot`, `/command`, `/health`, `/toggle`, and `/activate`. Allowed request headers include `Authorization`, `Content-Type`, and `X-SpotiPop-Protocol`. The response enables Private Network Access for the Spotify client origin. Preflight does not imply that the corresponding route is unauthenticated.
 
 ## Compatibility policy
 

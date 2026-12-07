@@ -214,11 +214,11 @@ Playback requirements:
 
 ### Phase 4 — Windows integration
 
-- [ ] Choose a single-instance/activation design and make startup/show/hide deterministic.
+- [x] Use a Windows-safe OS file lock in `%APPDATA%\\SpotiPop\\instance.lock`; secondary launches send the authenticated, versioned `/activate` command to show the existing window and retry while the primary starts.
 - [x] Add a Slint native tray icon with show, hide, and quit menu actions; verify tray appearance and shutdown interactively on Windows before release.
 - [ ] Add window topmost, resize constraints, remembered location/size, DPI, and monitor-edge behavior.
 - [ ] Add optional global hotkey with conflict reporting and unregister-on-shutdown behavior.
-- [ ] Verify companion toggle/activation behavior across cold start and already-running cases.
+- [ ] Verify companion toggle and second-launch activation behavior in live cold-start and already-running Windows sessions; lock exclusivity, route action, and live loopback activation have automated coverage.
 
 **Exit:** app behaves as a reliable Windows desktop companion, not just a foreground window.
 
@@ -329,6 +329,6 @@ README.md
 
 1. Run `cargo run --manifest-path app/Cargo.toml -- --demo` and visually inspect the window, lyric-follow interactions, and native tray behavior on Windows.
 2. Verify the PowerShell installer against a clean real Spicetify profile; current tests exercise install, update/uninstall, token injection, config preservation, and rollback using a temporary profile and fake CLI.
-3. Design and implement deterministic single-instance activation and window-state behavior.
+3. Verify single-instance activation in live Windows sessions, including a second launch while the primary bridge is still starting.
 4. Verify the GitHub release job on a clean runner and decide signing strategy; the portable ZIP now includes the executable, installer, and extension template.
 5. Measure optimized startup, idle memory/CPU, and scrolling; release-build metrics are not yet recorded. The bridge contract is documented in `markdowns/SPOTIPOP_BRIDGE_PROTOCOL.md`.
