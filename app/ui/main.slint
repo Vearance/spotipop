@@ -14,6 +14,7 @@ export global PlaybackData {
     in property <string> artist: "";
     in property <string> message: "Open Spotify to get started";
     in property <bool> has-lyrics: false;
+    in property <int> recenter-generation: 0;
     in property <[LyricRow]> lyric-rows: [];
 }
 
@@ -27,7 +28,9 @@ component LyricLineItem inherits Rectangle {
     in property <int> line-index;
     in property <bool> active;
     in property <bool> timed;
+    in property <int> recenter-generation;
     callback seek-requested(int);
+    callback follow-requested(length);
     height: line-content.preferred-height;
     border-radius: 8px;
     background: active ? #282b35 : transparent;
@@ -51,6 +54,12 @@ component LyricLineItem inherits Rectangle {
             vertical-alignment: center;
         }
     }
+    changed active => {
+        if root.active { root.follow-requested(self.y); }
+    }
+    changed recenter-generation => {
+        if root.active { root.follow-requested(self.y); }
+    }
     if root.timed : TouchArea {
         clicked => { root.seek-requested(root.line-index); }
     }
@@ -61,6 +70,8 @@ export component AppWindow inherits Window {
     width: 420px;
     height: 430px;
     background: #111318;
+    in-out property <bool> follow-active-line: true;
+    in-out property <int> recenter-request: 0;
 
     VerticalLayout {
         padding: 20px;
@@ -124,12 +135,40 @@ export component AppWindow inherits Window {
             }
         }
 
+        HorizontalLayout {
+            height: 28px;
+            Text {
+                text: "LYRICS";
+                color: #737580;
+                font-size: 9px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Rectangle { background: transparent; }
+            if PlaybackData.has-lyrics && !root.follow-active-line : TouchArea {
+                width: 116px;
+                height: 26px;
+                Text {
+                    text: "Follow current line";
+                    color: #1ed760;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                clicked => {
+                    root.follow-active-line = true;
+                    root.recenter-request += 1;
+                }
+            }
+        }
+
         Rectangle {
             vertical-stretch: 1;
             border-radius: 14px;
             background: #191b22;
 
-            if PlaybackData.has-lyrics : ScrollView {
+            if PlaybackData.has-lyrics : scroll := ScrollView {
+                scrolled => { root.follow-active-line = false; }
                 VerticalLayout {
                     padding: 16px;
                     spacing: 8px;
@@ -139,6 +178,12 @@ export component AppWindow inherits Window {
                         line-index: index;
                         active: row.is-active;
                         timed: row.is-timed;
+                        recenter-generation: PlaybackData.recenter-generation + root.recenter-request;
+                        follow-requested(y) => {
+                            if root.follow-active-line {
+                                scroll.content-y = min(max(0px, y - scroll.visible-height / 2), max(0px, scroll.content-height - scroll.visible-height));
+                            }
+                        }
                         seek-requested(index) => { UiActions.seek-lyric(index); }
                     }
                 }

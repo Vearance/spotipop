@@ -109,8 +109,12 @@ pub enum BridgeError {
     InvalidToken,
     #[error("could not create the bridge runtime")]
     Runtime(#[source] std::io::Error),
-    #[error("could not bind the local bridge at 127.0.0.1:{BRIDGE_PORT}")]
-    Bind(#[source] std::io::Error),
+    #[error("could not bind the local bridge at {address}: {source}")]
+    Bind {
+        address: SocketAddr,
+        #[source]
+        source: std::io::Error,
+    },
     #[error("could not configure the local bridge listener")]
     Listener(#[source] std::io::Error),
     #[error("could not start the local bridge thread")]
@@ -126,8 +130,8 @@ pub struct BridgeService {
 impl BridgeService {
     pub fn start() -> Result<Self, BridgeError> {
         let token = load_or_create_token()?;
-        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, BRIDGE_PORT)))
-            .map_err(BridgeError::Bind)?;
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, BRIDGE_PORT));
+        let listener = bind_listener(address)?;
         Self::start_with_listener(listener, token)
     }
 
@@ -216,6 +220,10 @@ impl Drop for BridgeService {
             let _ = shutdown.send(());
         }
     }
+}
+
+fn bind_listener(address: SocketAddr) -> Result<TcpListener, BridgeError> {
+    TcpListener::bind(address).map_err(|source| BridgeError::Bind { address, source })
 }
 
 fn router(state: BridgeState) -> Router {
@@ -504,6 +512,28 @@ mod tests {
             .oneshot(request.body(body).expect("request builds"))
             .await
             .expect("router responds")
+    }
+
+    #[test]
+    fn bridge_bind_error_reports_the_conflicting_address_and_os_reason() {
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .expect("ephemeral loopback port is available");
+        let address = listener
+            .local_addr()
+            .expect("listener address is available");
+
+        let error = bind_listener(address).expect_err("an occupied address cannot be rebound");
+        let BridgeError::Bind {
+            address: failed_address,
+            source,
+        } = &error
+        else {
+            panic!("expected bind error, got {error}");
+        };
+        assert_eq!(*failed_address, address);
+        assert_eq!(source.kind(), std::io::ErrorKind::AddrInUse);
+        assert!(error.to_string().contains(&address.to_string()));
+        assert!(error.to_string().contains(&source.to_string()));
     }
 
     #[test]

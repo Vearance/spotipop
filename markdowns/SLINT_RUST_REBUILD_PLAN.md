@@ -12,7 +12,7 @@ Build SpotiPop as a native desktop application with a Rust core and Slint UI. Sl
 
 The existing Swift implementation is behavioral reference material in `reference/`. Port behavior and tests deliberately rather than translating SwiftUI/AppKit APIs one-for-one. Product-facing documentation should not depend on or advertise the reference tree.
 
-The current repository has been switched from a Tauri/React scaffold to a Cargo application under `app/`. The first Slint window and Rust domain/playback model exist. The Spotify bridge and live UI data flow are not yet implemented.
+The current repository has been switched from a Tauri/React scaffold to a Cargo application under `app/`. The Slint window, Rust domain/playback model, authenticated Spotify bridge, and live UI data flow are implemented; Windows shell integration, settings, and distribution remain in progress.
 
 ## 2. Product goals and non-goals
 
@@ -194,7 +194,7 @@ Playback requirements:
 - [ ] Split the root Slint view into lyric list, track header, connection/status view, and settings components.
 - [ ] Render all lyric statuses, artwork fallback, and long text safely.
 - [x] Add click handling for timed lyrics; validate the current track/line and queue an expiring seek command.
-- [ ] Implement active-line auto-follow, manual scroll suspension, and return-to-current.
+- [x] Implement active-line auto-follow, manual scroll suspension, and return-to-current behavior; perform Windows interaction verification before release.
 - [ ] Test resizing, keyboard navigation, high DPI, long lyrics, and reduced motion.
 
 **Exit:** playback state can be exercised with deterministic fixtures without Spotify installed.
@@ -208,9 +208,9 @@ Playback requirements:
 - [x] Implement health, expiring seek commands, toggle signaling, port-collision errors, and graceful server shutdown.
 - [x] Add route tests for unauthenticated, malformed, oversized, valid snapshots, preflight, toggle signaling, request rate limits, seek field compatibility, token persistence, and command expiry.
 - [x] Add a live-socket integration test that verifies the running loopback listener, authenticated health response, and missing-token rejection.
-- [ ] Add a port-collision startup test that verifies the user-facing bind error.
+- [x] Add a port-collision bind test that verifies the address and OS reason are reported in the user-facing error.
 
-**Exit:** simulated companion drives the app through the real loopback socket; live authenticated listener coverage passes, while port-collision startup coverage and actual Spicetify token injection remain.
+**Exit:** simulated companion drives the app through the real loopback socket; live authenticated listener and bind-error coverage pass. Actual Spicetify token injection remains.
 
 ### Phase 4 — Windows integration
 
@@ -327,7 +327,7 @@ README.md
 ## 11. Immediate next actions
 
 1. Run `cargo run --manifest-path app/Cargo.toml -- --demo` and visually inspect the window on Windows.
-2. Measure optimized startup, idle memory/CPU, and scrolling; the Rust release build currently compiles, but runtime metrics are not recorded.
-3. Implement active-line auto-follow, manual-scroll suspension, and return-to-current behavior.
-4. Verify port-collision startup diagnostics and improve the app's error presentation.
-5. Implement and test safe Windows Spicetify companion installation with per-user token injection.
+2. Verify the new auto-follow/manual-scroll/return-to-current behavior interactively on Windows; code and compile checks are complete.
+3. Implement and test safe Windows Spicetify companion installation with per-user token injection.
+4. Measure optimized startup, idle memory/CPU, and scrolling; release-build metrics are not yet recorded.
+5. Document bridge protocol/version and exact request/response shapes.

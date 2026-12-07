@@ -99,6 +99,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             connected: state.connection_status(now) == "connected",
             sequence: state.sequence(),
             active_line_id: state.active_line_id(),
+            recenter_generation: state.recenter_generation(),
             message: state.message(now),
         };
         if last_revision != Some(revision) {
@@ -117,6 +118,7 @@ struct UiRevision {
     connected: bool,
     sequence: Option<u64>,
     active_line_id: Option<u32>,
+    recenter_generation: u64,
     message: &'static str,
 }
 
@@ -153,6 +155,7 @@ pub fn update_window(
     view.set_artist(playback.artist().into());
     view.set_message(playback.message(now).into());
     view.set_has_lyrics(connected && !rows.is_empty());
+    view.set_recenter_generation(playback.recenter_generation() as i32);
     view.set_lyric_rows(ModelRc::new(VecModel::from(rows)));
 }
 
