@@ -1,20 +1,27 @@
 [package]
 name = "spotipop"
 version = "0.1.0"
-description = "Spotify lyrics in a floating desktop window"
+description = "Spotify lyrics in a floating Windows desktop window"
 authors = ["SpotiPop contributors"]
 edition = "2024"
 
 [lib]
 name = "spotipop_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+slint-build = "1.19.1"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-tauri = { version = "2", features = [] }
+slint = { version = "1.19.1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-femtovg",
+    "accessibility",
+    "compat-1-2",
+    "system-tray",
+] }
 thiserror = "2"
 url = "2"
 

@@ -1,0 +1,97 @@
+
+export component AppWindow inherits Window {
+    title: "SpotiPop";
+    width: 420px;
+    height: 300px;
+
+    background: #111318;
+
+    VerticalLayout {
+        padding: 22px;
+        spacing: 12px;
+
+        Rectangle {
+            height: 42px;
+            background: transparent;
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 10px;
+                    background: #1ed760;
+                    Text {
+                        text: "S";
+                        color: #101410;
+                        font-size: 19px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: "SpotiPop";
+                        color: #f4f4f5;
+                        font-size: 17px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: "Lyrics, right where you need them.";
+                        color: #a1a1aa;
+                        font-size: 11px;
+                    }
+                }
+                Rectangle { background: transparent; }
+                Text {
+                    text: "Waiting for Spotify";
+                    color: #c5c6ce;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Rectangle {
+            border-radius: 14px;
+            background: #191b22;
+            VerticalLayout {
+                padding: 20px;
+                alignment: center;
+                spacing: 9px;
+                Text {
+                    text: "NOW PLAYING";
+                    color: #8e909a;
+                    font-size: 10px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Your next song";
+                    color: #f4f4f5;
+                    font-size: 21px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Play something in Spotify and your lyrics will show up here.";
+                    color: #a1a1aa;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Rectangle { background: transparent; }
+
+        Text {
+            text: "SPOTIFY LYRICS COMPANION  ·  v0.1.0";
+            color: #737580;
+            font-size: 9px;
+            horizontal-alignment: center;
+        }
+    }
+}

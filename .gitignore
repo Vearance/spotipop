@@ -1,46 +1,31 @@
-# dependency directories
-node_modules/
-.pnpm-store/
+# Rust build output
+/target/
+/app/target/
 
-
-# Frontend build output
-/dist/
-
-
-# dotenv environment variables files
+# Local environment and editor files
 .env
 .env.*
 !.env.example
+.vs/
+.idea/
+.vscode/settings.json
+.vscode/launch.json
+.vscode/tasks.json
 
-
-# rust compiled folders
-target/
-
-# test video for streaming example
-streaming_example_test_video.mp4
-
-# examples /gen directory
-/examples/**/src-tauri/gen/
-/bench/**/src-tauri/gen/
-
-# logs
-logs
+# Logs and runtime state
+logs/
 *.log
-
-
-# runtime data
-pids
+pids/
 *.pid
 *.seed
 *.pid.lock
 
-# miscellaneous
-/.vs
+# Operating system and editor metadata
 .DS_Store
-.Thumbs.db
+Thumbs.db
 *.sublime*
-.idea
-debug.log
+
+# Scratch files
 TODO.md
 .aider*
 skills-lock.json

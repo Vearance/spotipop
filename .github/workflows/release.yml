@@ -23,8 +23,10 @@ jobs:
       RELEASE_TAG: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - name: Validate release and scaffold
+      - name: Validate release version
         shell: pwsh
         run: |
           if ($env:RELEASE_TAG -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
@@ -33,23 +35,13 @@ jobs:
           if ($env:GITHUB_REF -ne 'refs/heads/main') {
             throw 'Run releases from main.'
           }
-          $required = @(
-            '.node-version',
-            'package.json',
-            'pnpm-lock.yaml',
-            'src-tauri/Cargo.toml',
-            'src-tauri/Cargo.lock',
-            'src-tauri/tauri.conf.json'
-          )
-          $missing = $required | Where-Object { -not (Test-Path $_) }
-          if ($missing) {
-            throw "The Tauri project is not scaffolded yet. Missing: $($missing -join ', ')."
+          $version = (Select-String -Path app/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          $tagVersion = $env:RELEASE_TAG.Substring(1)
+          if ($version -ne $tagVersion) {
+            throw "Release tag version must match app/Cargo.toml ($version)."
           }
-          $version = $env:RELEASE_TAG.TrimStart('v')
-          $frontendVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $tauriVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          if ($frontendVersion -ne $version -or $tauriVersion -ne $version) {
-            throw "Release tag $version must match package.json ($frontendVersion) and tauri.conf.json ($tauriVersion)."
+          if (-not (Test-Path app/Cargo.lock)) {
+            throw 'Cargo.lock must be committed for release builds.'
           }
           $existing = git ls-remote --tags origin "refs/tags/$env:RELEASE_TAG"
           if ($LASTEXITCODE -ne 0) {
@@ -59,49 +51,35 @@ jobs:
             throw "Release tag $env:RELEASE_TAG already exists."
           }
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          run_install: false
-
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Check formatting
+        run: cargo fmt --manifest-path app/Cargo.toml -- --check
 
-      - name: Run frontend type checks
-        run: pnpm run check
+      - name: Run tests
+        run: cargo test --locked --manifest-path app/Cargo.toml
 
-      - name: Run Rust tests
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Run Clippy
+        run: cargo clippy --locked --manifest-path app/Cargo.toml --all-targets --all-features -- -D warnings
 
-      - name: Build Windows installers
-        run: pnpm tauri build
+      - name: Build Windows executable
+        run: cargo build --locked --release --manifest-path app/Cargo.toml
 
-      - name: Verify installers and generate checksums
+      - name: Package executable and checksum
         shell: pwsh
         run: |
-          $bundle = 'src-tauri/target/release/bundle'
-          $installers = Get-ChildItem $bundle -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.msi') }
-          if (-not $installers) {
-            throw "No Windows installer (.exe or .msi) was produced under $bundle."
-          }
-          $checksums = foreach ($file in $installers) {
-            $hash = Get-FileHash $file.FullName -Algorithm SHA256
-            "$($hash.Hash.ToLowerInvariant())  $($file.Name)"
-          }
-          $checksums | Set-Content "$bundle/SHA256SUMS.txt" -Encoding ascii
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Compress-Archive -Path app/target/release/spotipop.exe -DestinationPath artifacts/SpotiPop-windows-x64.zip
+          $hash = (Get-FileHash artifacts/SpotiPop-windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  SpotiPop-windows-x64.zip" | Set-Content artifacts/SpotiPop-windows-x64.zip.sha256 -Encoding ascii
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: spotipop-windows-release
-          path: src-tauri/target/release/bundle/**
+          path: artifacts/*
           if-no-files-found: error
           retention-days: 7
 
@@ -126,7 +104,5 @@ jobs:
         shell: bash
         run: |
           gh release create "$RELEASE_TAG" --repo "$GH_REPO" --target "$GITHUB_SHA" --title "SpotiPop $RELEASE_TAG" --draft --generate-notes
-          while IFS= read -r -d '' file; do
-            gh release upload "$RELEASE_TAG" --repo "$GH_REPO" "$file"
-          done < <(find release -type f -print0)
-          printf 'Draft release prepared: %s\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$RELEASE_TAG" --repo "$GH_REPO" release/SpotiPop-windows-x64.zip release/SpotiPop-windows-x64.zip.sha256
+          printf 'Draft portable release prepared: %s\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
