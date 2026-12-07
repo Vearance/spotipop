@@ -234,10 +234,11 @@ Playback requirements:
 ### Phase 6 — Companion installation and Windows packaging
 
 - [ ] Update the Spicetify extension with the protocol version, new product naming, authentication, and Windows-compatible endpoint behavior.
-- [ ] Install/update only SpotiPop-owned extension files; preserve unrelated customizations and provide rollback/uninstall.
+- [x] Implement install/update and uninstall for only SpotiPop-owned extension files; preserve unrelated customizations, back up prior state, and roll back failed apply (isolated Windows PowerShell tests pass; verify against a clean real Spicetify profile before release).
 - [ ] Decide token provisioning and rotation flow; ensure the token is not exposed in logs or installer artifacts.
-- [ ] Select package format and signing strategy; document runtime prerequisites and uninstall behavior.
-- [ ] Replace the scaffold release workflow with locked Cargo test/lint/build and artifact verification for the chosen package.
+- [x] Select a portable ZIP as the initial package and include the executable, companion installer, and extension template; Windows workflow verifies all three files in the archive.
+- [ ] Decide signing strategy and document runtime prerequisites and uninstall behavior.
+- [x] Replace the scaffold release workflow with locked Cargo test/lint/build and artifact verification for the portable package.
 
 **Exit:** clean install, upgrade, rollback/uninstall, and checksummed release artifact pass on a clean Windows VM.
 
@@ -326,8 +327,8 @@ README.md
 
 ## 11. Immediate next actions
 
-1. Run `cargo run --manifest-path app/Cargo.toml -- --demo` and visually inspect the window on Windows.
-2. Verify the new auto-follow/manual-scroll/return-to-current behavior interactively on Windows; code and compile checks are complete.
-3. Implement and test safe Windows Spicetify companion installation with per-user token injection.
-4. Measure optimized startup, idle memory/CPU, and scrolling; release-build metrics are not yet recorded.
-5. Document bridge protocol/version and exact request/response shapes.
+1. Run `cargo run --manifest-path app/Cargo.toml -- --demo` and visually inspect the window and lyric-follow interactions on Windows.
+2. Verify the PowerShell installer against a clean real Spicetify profile; current tests exercise install, update/uninstall, token injection, config preservation, and rollback using a temporary profile and fake CLI.
+3. Verify the GitHub release job on a clean runner and decide signing strategy; the portable ZIP now includes the executable, installer, and extension template.
+4. Document bridge protocol/version and exact request/response shapes.
+5. Measure optimized startup, idle memory/CPU, and scrolling; release-build metrics are not yet recorded.
