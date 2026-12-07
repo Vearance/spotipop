@@ -22,6 +22,33 @@ export global UiActions {
     callback seek-lyric(int);
 }
 
+export component TrayIcon inherits SystemTrayIcon {
+    in property <image> tray-image;
+    icon: root.tray-image;
+    tooltip: "SpotiPop";
+    callback show-requested();
+    callback hide-requested();
+    callback quit-requested();
+
+    clicked => { root.show-requested(); }
+
+    Menu {
+        MenuItem {
+            title: "Show SpotiPop";
+            activated => { root.show-requested(); }
+        }
+        MenuItem {
+            title: "Hide SpotiPop";
+            activated => { root.hide-requested(); }
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: "Quit SpotiPop";
+            activated => { root.quit-requested(); }
+        }
+    }
+}
+
 component LyricLineItem inherits Rectangle {
     in property <string> line-text;
     in property <string> time-label;

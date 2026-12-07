@@ -3,7 +3,9 @@ pub mod domain;
 pub mod playback;
 
 use std::{
+    cell::Cell,
     env,
+    rc::Rc,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -11,7 +13,7 @@ use std::{
 use bridge::BridgeService;
 use domain::{LyricLine, LyricStatus, Snapshot};
 use playback::PlaybackState;
-use slint::{ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 
 slint::include_modules!();
 
@@ -32,6 +34,42 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         None => Arc::new(Mutex::new(PlaybackState::default())),
     };
     let window = AppWindow::new()?;
+    let visible = Rc::new(Cell::new(true));
+    let tray = if preview_mode {
+        None
+    } else {
+        Some(TrayIcon::new()?)
+    };
+
+    if let Some(tray) = &tray {
+        tray.set_tray_image(tray_icon_image());
+
+        let weak_window = window.as_weak();
+        let show_visible = Rc::clone(&visible);
+        tray.on_show_requested(move || {
+            if let Some(window) = weak_window.upgrade()
+                && set_window_visibility(&window, true)
+            {
+                show_visible.set(true);
+            }
+        });
+
+        let weak_window = window.as_weak();
+        let hide_visible = Rc::clone(&visible);
+        tray.on_hide_requested(move || {
+            if let Some(window) = weak_window.upgrade()
+                && set_window_visibility(&window, false)
+            {
+                hide_visible.set(false);
+            }
+        });
+
+        tray.on_quit_requested(|| {
+            if let Err(error) = slint::quit_event_loop() {
+                eprintln!("Could not stop the SpotiPop event loop: {error}");
+            }
+        });
+    }
 
     if preview_mode {
         playback
@@ -41,8 +79,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut last_revision = None;
-    let mut visible = true;
     let weak_window = window.as_weak();
+    let timer_visible = Rc::clone(&visible);
     let timer_playback = Arc::clone(&playback);
     let timer_bridge = bridge.clone();
     let seek_playback = Arc::clone(&playback);
@@ -78,15 +116,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             .as_ref()
             .is_some_and(|bridge| bridge.lock().is_ok_and(|service| service.try_toggle()));
         if toggle_requested {
-            visible = !visible;
-            let platform_window = window.window();
-            let result = if visible {
-                platform_window.show()
-            } else {
-                platform_window.hide()
-            };
-            if let Err(error) = result {
-                eprintln!("Could not toggle the SpotiPop window: {error}");
+            let next_visibility = !timer_visible.get();
+            if set_window_visibility(&window, next_visibility) {
+                timer_visible.set(next_visibility);
             }
         }
 
@@ -110,7 +142,51 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     window.run()?;
     drop(timer);
+    drop(tray);
     Ok(())
+}
+
+fn set_window_visibility(window: &AppWindow, visible: bool) -> bool {
+    let platform_window = window.window();
+    let result = if visible {
+        platform_window.show()
+    } else {
+        platform_window.hide()
+    };
+    if let Err(error) = result {
+        eprintln!("Could not change SpotiPop window visibility: {error}");
+        false
+    } else {
+        true
+    }
+}
+
+fn tray_icon_image() -> slint::Image {
+    const SIZE: u32 = 32;
+    let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(SIZE, SIZE);
+    let bytes = pixels.make_mut_bytes();
+
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let dx = x as i32 - 16;
+            let dy = y as i32 - 16;
+            let inside_circle = dx * dx + dy * dy <= 225;
+            let inside_wave = (9..=11).contains(&x) && (12..=20).contains(&y)
+                || (15..=17).contains(&x) && (8..=24).contains(&y)
+                || (21..=23).contains(&x) && (12..=20).contains(&y);
+            let color = if inside_wave && inside_circle {
+                [255, 255, 255, 255]
+            } else if inside_circle {
+                [30, 215, 96, 255]
+            } else {
+                [0, 0, 0, 0]
+            };
+            let offset = ((y * SIZE + x) * 4) as usize;
+            bytes[offset..offset + 4].copy_from_slice(&color);
+        }
+    }
+
+    slint::Image::from_rgba8(pixels)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

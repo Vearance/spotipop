@@ -1,6 +1,8 @@
 // SpotiPop companion: only normalized playback and lyrics are sent to localhost.
 (async function spotipop() {
   const BRIDGE_URL = 'http://127.0.0.1:17389';
+  const BRIDGE_PROTOCOL_HEADER = 'X-SpotiPop-Protocol';
+  const BRIDGE_PROTOCOL_VERSION = '1';
 
   const LYRICS_URL = 'https://spclient.wg.spotify.com/color-lyrics/v2';
   const TRACK_URI = /^spotify:track:[A-Za-z0-9]+$/;
@@ -45,6 +47,17 @@
   const cache = new Map();
   let toggleButton;
   let toggleBusy = false;
+  let bridgeProtocolMismatch = false;
+  let protocolMismatchNotified = false;
+  function reportProtocolMismatch() {
+    bridgeProtocolMismatch = true;
+    if (protocolMismatchNotified) return;
+    protocolMismatchNotified = true;
+    Spicetify.showNotification?.(
+      'SpotiPop and its Spotify companion use different protocols. Update the app and reinstall the companion.',
+      true,
+    );
+  }
   function installToggleButton() {
     if (toggleButton || !Spicetify.Topbar?.Button) return;
     const icon =
@@ -54,21 +67,29 @@
 
 
   async function toggleWindow() {
-    if (toggleBusy) return;
+    if (toggleBusy || bridgeProtocolMismatch) return;
     toggleBusy = true;
     toggleButton.disabled = true;
     try {
       const response = await fetch(`${BRIDGE_URL}/toggle`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          [BRIDGE_PROTOCOL_HEADER]: BRIDGE_PROTOCOL_VERSION,
+        },
         body: '{}',
         signal: AbortSignal.timeout(BRIDGE_TIMEOUT_MS),
       });
       if (!response.ok) {
-        Spicetify.showNotification?.(
-          'SpotiPop is not running or could not accept the toggle. Start the app and try again.',
-          true,
-        );
+        if (response.status === 426) {
+          reportProtocolMismatch();
+        } else {
+          Spicetify.showNotification?.(
+            'SpotiPop is not running or could not accept the toggle. Start the app and try again.',
+            true,
+          );
+        }
       }
     } catch {
       Spicetify.showNotification?.('SpotiPop is not running. Start the app and try again.', true);
@@ -234,6 +255,7 @@
   }
 
   async function sendSnapshot() {
+    if (bridgeProtocolMismatch) return;
     installToggleButton();
     const item = Spicetify.Player.data?.item;
     const uri = item?.uri ?? '';
@@ -244,11 +266,16 @@
     try {
       const response = await fetch(`${BRIDGE_URL}/snapshot`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          [BRIDGE_PROTOCOL_HEADER]: BRIDGE_PROTOCOL_VERSION,
+        },
         body: JSON.stringify(playbackSnapshot(item, uri)),
         signal: AbortSignal.timeout(BRIDGE_TIMEOUT_MS),
       });
-      if (!response.ok) console.warn('SpotiPop bridge rejected snapshot:', response.status);
+      if (response.status === 426) reportProtocolMismatch();
+      else if (!response.ok) console.warn('SpotiPop bridge rejected snapshot:', response.status);
     } catch {
       /* The app may be closed. The next heartbeat retries. */
     } finally {
@@ -259,13 +286,20 @@
   let commandRetryAt = 0;
   const handledCommands = new Set();
   async function pollCommand() {
-    if (commandBusy || Date.now() < commandRetryAt) return;
+    if (bridgeProtocolMismatch || commandBusy || Date.now() < commandRetryAt) return;
     commandBusy = true;
     try {
       const response = await fetch(`${BRIDGE_URL}/command`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          [BRIDGE_PROTOCOL_HEADER]: BRIDGE_PROTOCOL_VERSION,
+        },
         signal: AbortSignal.timeout(BRIDGE_TIMEOUT_MS),
       });
+      if (response.status === 426) {
+        reportProtocolMismatch();
+        return;
+      }
       if (!response.ok) throw new Error('Bridge unavailable');
       const command = await response.json();
       if (

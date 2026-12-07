@@ -25,6 +25,8 @@ use uuid::Uuid;
 use crate::{domain::Snapshot, playback::PlaybackState};
 
 const BRIDGE_PORT: u16 = 17_389;
+const BRIDGE_PROTOCOL_VERSION: &str = "1";
+const BRIDGE_PROTOCOL_HEADER: &str = "x-spotipop-protocol";
 const MAX_BODY_BYTES: usize = 1_000_000;
 const MAX_HEADER_COUNT: usize = 32;
 const MAX_HEADER_FIELD_BYTES: usize = 4_096;
@@ -232,9 +234,9 @@ fn router(state: BridgeState) -> Router {
         .route("/command", get(get_command).options(preflight))
         .route("/health", get(get_health).options(preflight))
         .route("/toggle", post(toggle_window).options(preflight))
+        .route_layer(middleware::from_fn_with_state(state.clone(), authenticate))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn(add_cors_headers))
-        .route_layer(middleware::from_fn_with_state(state.clone(), authenticate))
         .with_state(state)
 }
 
@@ -261,6 +263,13 @@ async fn authenticate(State(state): State<BridgeState>, request: Request, next: 
             .and_then(|value| value.strip_prefix("Bearer "));
         if !authorization.is_some_and(|value| token_matches(value, &state.token)) {
             return StatusCode::FORBIDDEN.into_response();
+        }
+        let protocol_version = request
+            .headers()
+            .get(BRIDGE_PROTOCOL_HEADER)
+            .and_then(|value| value.to_str().ok());
+        if protocol_version != Some(BRIDGE_PROTOCOL_VERSION) {
+            return StatusCode::UPGRADE_REQUIRED.into_response();
         }
     }
     next.run(request).await
@@ -297,12 +306,16 @@ async fn add_cors_headers(request: Request, next: Next) -> Response {
 
     let headers = response.headers_mut();
     headers.insert(
+        BRIDGE_PROTOCOL_HEADER,
+        HeaderValue::from_static(BRIDGE_PROTOCOL_VERSION),
+    );
+    headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
         HeaderValue::from_static("*"),
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("Authorization, Content-Type"),
+        HeaderValue::from_static("Authorization, Content-Type, X-SpotiPop-Protocol"),
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
@@ -501,12 +514,34 @@ mod tests {
         token: Option<&str>,
         body: Body,
     ) -> Response {
+        send_with_protocol(
+            router,
+            method,
+            uri,
+            token,
+            Some(BRIDGE_PROTOCOL_VERSION),
+            body,
+        )
+        .await
+    }
+
+    async fn send_with_protocol(
+        router: Router,
+        method: Method,
+        uri: &str,
+        token: Option<&str>,
+        protocol_version: Option<&str>,
+        body: Body,
+    ) -> Response {
         let mut request = HttpRequest::builder()
             .method(method)
             .uri(uri)
             .header(header::CONTENT_TYPE, "application/json");
         if let Some(token) = token {
             request = request.header(AUTHORIZATION, format!("Bearer {token}"));
+        }
+        if let Some(protocol_version) = protocol_version {
+            request = request.header(BRIDGE_PROTOCOL_HEADER, protocol_version);
         }
         router
             .oneshot(request.body(body).expect("request builds"))
@@ -560,7 +595,7 @@ mod tests {
                 .unwrap_or_default();
             write!(
                 stream,
-                "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Connection: close\r\n\r\n"
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nX-SpotiPop-Protocol: 1\r\n{auth}Connection: close\r\n\r\n"
             )
             .expect("request is written");
             let mut response = String::new();
@@ -573,8 +608,33 @@ mod tests {
         let authorized = request(Some("Bearer 0123456789abcdef0123456789abcdef"));
         assert!(authorized.starts_with("HTTP/1.1 200 OK"));
         assert!(authorized.contains("\"received\":false"));
+        assert!(
+            authorized
+                .to_ascii_lowercase()
+                .contains("x-spotipop-protocol: 1")
+        );
         let unauthorized = request(None);
         assert!(unauthorized.starts_with("HTTP/1.1 403 Forbidden"));
+    }
+
+    #[tokio::test]
+    async fn bridge_rejects_missing_or_unsupported_protocol_versions() {
+        for protocol_version in [None, Some("2")] {
+            let response = send_with_protocol(
+                router(test_state()),
+                Method::GET,
+                "/health",
+                Some("0123456789abcdef0123456789abcdef"),
+                protocol_version,
+                Body::empty(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::UPGRADE_REQUIRED);
+            assert_eq!(
+                response.headers()[BRIDGE_PROTOCOL_HEADER],
+                BRIDGE_PROTOCOL_VERSION
+            );
+        }
     }
 
     #[tokio::test]
@@ -650,6 +710,12 @@ mod tests {
         assert_eq!(
             response.headers()["access-control-allow-private-network"],
             "true"
+        );
+        assert!(
+            response.headers()["access-control-allow-headers"]
+                .to_str()
+                .expect("CORS headers are valid")
+                .contains("X-SpotiPop-Protocol")
         );
     }
 

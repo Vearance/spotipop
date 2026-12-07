@@ -4,13 +4,13 @@ Spotify lyrics in a floating Windows desktop window.
 
 reference: credit to [lyricise by Jason](https://github.com/JasonLovesDoggo/lyricise)
 
-SpotiPop is built with **Rust and Slint**. Slint renders the desktop UI directly; the app does not embed a web browser or require Node.js. Spotify integration uses a Spicetify companion and a bearer-authenticated, loopback-only local bridge.
+SpotiPop is built with **Rust and Slint**. Slint renders the desktop UI directly; the app does not embed a web browser or require Node.js. Spotify integration uses a Spicetify companion and a bearer-authenticated, loopback-only local bridge. See [`markdowns/SPOTIPOP_BRIDGE_PROTOCOL.md`](markdowns/SPOTIPOP_BRIDGE_PROTOCOL.md) for the versioned local API contract.
 
 ## Current status
 
-The native Slint window renders validated playback state, including timed lyrics, active-line styling, auto-follow, manual-scroll suspension, and a return-to-current control. The Rust bridge binds to `127.0.0.1:17389`, validates bearer-authenticated snapshots, feeds playback into the UI, and queues short-lived seek commands. A Spicetify companion and PowerShell install/uninstall script are available in `companion/`; test them against a clean Windows profile before relying on them with a real Spotify installation. Settings, Windows tray integration, and release packaging remain under development.
+The native Slint window renders validated playback state, including timed lyrics, active-line styling, auto-follow, manual-scroll suspension, and a return-to-current control. The Rust bridge binds to `127.0.0.1:17389`, validates bearer-authenticated snapshots, feeds playback into the UI, and queues short-lived seek commands. A Spicetify companion and PowerShell install/uninstall script are available in `companion/`; test them against a clean Windows profile before relying on them with a real Spotify installation. Settings, single-instance activation, and release hardening remain under development. The native Windows tray offers show, hide, and quit actions; verify its appearance and lifecycle on the target Windows build before release.
 
-On normal launch, SpotiPop creates a per-user bridge token under `%APPDATA%\\SpotiPop\\bridge-token`. Do not share that file. The companion installer injects the token into the per-user Spicetify extension file; the installed extension can therefore access this local bridge token. The `--demo` preview does not start the bridge.
+On normal launch, SpotiPop creates a per-user bridge token under `%APPDATA%\\SpotiPop\\bridge-token`. Do not share that file. The companion installer injects the token into the per-user Spicetify extension file; trusted Spicetify extensions running as your user may be able to access it. Neither the token nor the configured extension is included in the release ZIP. The `--demo` preview does not start the bridge.
 
 ## Prerequisites
 
@@ -60,7 +60,7 @@ The script backs up the Spicetify config and any existing `spotipop.js`, preserv
 .\\companion\\Install-Spicetify.ps1 -Uninstall
 ```
 
-The installer does not launch SpotiPop. Start the app yourself before using the Spotify top-bar toggle. Automated installer tests use a temporary profile and fake Spicetify command:
+The installer does not launch SpotiPop. Start the app yourself before using the Spotify top-bar toggle. To rotate a token, close SpotiPop and Spotify, delete `%APPDATA%\\SpotiPop\\bridge-token`, start SpotiPop to create a new one, then rerun the installer before reopening Spotify. Keep the installer backup directory private: a backup of an existing configured extension may contain the old token. Automated installer tests use a temporary profile and fake Spicetify command:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File companion\\Install-Spicetify.Tests.ps1

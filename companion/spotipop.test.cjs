@@ -15,7 +15,8 @@ function harness(modern = false) {
     seeks = [],
     timers = {},
     buttons = [],
-    toggles = [];
+    toggles = [],
+    protocolVersions = [];
   let commandResponse, toggleResponse, snapshotResponse;
 
   let now = 0;
@@ -81,7 +82,7 @@ function harness(modern = false) {
     AbortSignal,
     URL,
     fetch: async (url, init) => {
-
+      protocolVersions.push(init.headers['X-SpotiPop-Protocol']);
       if (url.endsWith('/toggle')) {
         toggles.push({ url, ...init });
         return toggleResponse ? toggleResponse() : { ok: true };
@@ -124,6 +125,7 @@ function harness(modern = false) {
     buttons,
     toggles,
     notifications,
+    protocolVersions,
     heartbeat: () => timers[1000](),
     poll: () => timers[250](),
     setCommandResponse: (callback) => (commandResponse = callback),
@@ -307,8 +309,27 @@ test('one accessible left topbar button toggles the authenticated local app', as
   assert.equal(h.toggles.length, 1);
   assert.equal(h.toggles[0].method, 'POST');
   assert.equal(h.toggles[0].headers.Authorization, `Bearer ${TEST_TOKEN}`);
+  assert.equal(h.toggles[0].headers['X-SpotiPop-Protocol'], '1');
+  assert.ok(h.protocolVersions.length > 0);
+  assert.ok(h.protocolVersions.every((version) => version === '1'));
   assert.equal(button.disabled, false);
   assert.deepEqual(h.seeks, []);
+});
+
+test('Spotify button reports protocol mismatches once and stops bridge polling', async () => {
+  const h = harness();
+  await settle();
+  h.setToggleResponse(() => ({ ok: false, status: 426 }));
+  await h.buttons[0].args[2]();
+  assert.match(h.notifications.at(-1).message, /different protocols/);
+  assert.equal(h.notifications.length, 1);
+
+  const requestCount = h.protocolVersions.length;
+  await h.heartbeat();
+  await h.poll();
+  await h.buttons[0].args[2]();
+  assert.equal(h.protocolVersions.length, requestCount);
+  assert.equal(h.notifications.length, 1);
 });
 
 test('Spotify button reports a stopped app without trying to launch it', async () => {

@@ -202,7 +202,7 @@ Playback requirements:
 ### Phase 3 — Bridge protocol and embedded server
 
 - [x] Select Axum 0.8 with Tokio and compile/test it on the Windows toolchain; verify request handling and lifecycle behavior.
-- [ ] Document protocol version and exact request/response shapes.
+- [x] Document protocol version and exact request/response shapes in `markdowns/SPOTIPOP_BRIDGE_PROTOCOL.md`; enforce the version on authenticated requests and test rejection of missing/unsupported versions.
 - [x] Implement a `127.0.0.1:17389` listener, per-user random token persistence, constant-time bearer comparison, authenticated health, CORS/preflight, body/header caps, and request rate limiting.
 - [x] Wire accepted snapshots into the shared playback state; the Slint event loop polls state and only redraws when the visible playback revision changes.
 - [x] Implement health, expiring seek commands, toggle signaling, port-collision errors, and graceful server shutdown.
@@ -210,12 +210,12 @@ Playback requirements:
 - [x] Add a live-socket integration test that verifies the running loopback listener, authenticated health response, and missing-token rejection.
 - [x] Add a port-collision bind test that verifies the address and OS reason are reported in the user-facing error.
 
-**Exit:** simulated companion drives the app through the real loopback socket; live authenticated listener and bind-error coverage pass. Actual Spicetify token injection remains.
+**Exit:** simulated companion drives the app through the real loopback socket; live authenticated listener, protocol-version, and bind-error coverage pass. Installer token injection is covered by isolated PowerShell tests; real-profile validation remains.
 
 ### Phase 4 — Windows integration
 
 - [ ] Choose a single-instance/activation design and make startup/show/hide deterministic.
-- [ ] Add tray menu and icon with lifecycle-safe shutdown.
+- [x] Add a Slint native tray icon with show, hide, and quit menu actions; verify tray appearance and shutdown interactively on Windows before release.
 - [ ] Add window topmost, resize constraints, remembered location/size, DPI, and monitor-edge behavior.
 - [ ] Add optional global hotkey with conflict reporting and unregister-on-shutdown behavior.
 - [ ] Verify companion toggle/activation behavior across cold start and already-running cases.
@@ -233,9 +233,9 @@ Playback requirements:
 
 ### Phase 6 — Companion installation and Windows packaging
 
-- [ ] Update the Spicetify extension with the protocol version, new product naming, authentication, and Windows-compatible endpoint behavior.
+- [x] Update the Spicetify extension with the protocol version, new product naming, authentication, and Windows-compatible endpoint behavior.
 - [x] Implement install/update and uninstall for only SpotiPop-owned extension files; preserve unrelated customizations, back up prior state, and roll back failed apply (isolated Windows PowerShell tests pass; verify against a clean real Spicetify profile before release).
-- [ ] Decide token provisioning and rotation flow; ensure the token is not exposed in logs or installer artifacts.
+- [x] Use the app-owned `%APPDATA%\\SpotiPop\\bridge-token`, inject it only into the per-user companion, and document manual rotation; the token is not logged or shipped in release artifacts (same-user Spicetify extensions can access the installed token; backups may retain an old token).
 - [x] Select a portable ZIP as the initial package and include the executable, companion installer, and extension template; Windows workflow verifies all three files in the archive.
 - [ ] Decide signing strategy and document runtime prerequisites and uninstall behavior.
 - [x] Replace the scaffold release workflow with locked Cargo test/lint/build and artifact verification for the portable package.
@@ -327,8 +327,8 @@ README.md
 
 ## 11. Immediate next actions
 
-1. Run `cargo run --manifest-path app/Cargo.toml -- --demo` and visually inspect the window and lyric-follow interactions on Windows.
+1. Run `cargo run --manifest-path app/Cargo.toml -- --demo` and visually inspect the window, lyric-follow interactions, and native tray behavior on Windows.
 2. Verify the PowerShell installer against a clean real Spicetify profile; current tests exercise install, update/uninstall, token injection, config preservation, and rollback using a temporary profile and fake CLI.
-3. Verify the GitHub release job on a clean runner and decide signing strategy; the portable ZIP now includes the executable, installer, and extension template.
-4. Document bridge protocol/version and exact request/response shapes.
-5. Measure optimized startup, idle memory/CPU, and scrolling; release-build metrics are not yet recorded.
+3. Design and implement deterministic single-instance activation and window-state behavior.
+4. Verify the GitHub release job on a clean runner and decide signing strategy; the portable ZIP now includes the executable, installer, and extension template.
+5. Measure optimized startup, idle memory/CPU, and scrolling; release-build metrics are not yet recorded. The bridge contract is documented in `markdowns/SPOTIPOP_BRIDGE_PROTOCOL.md`.
