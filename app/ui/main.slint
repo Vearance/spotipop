@@ -17,11 +17,17 @@ export global PlaybackData {
     in property <[LyricRow]> lyric-rows: [];
 }
 
+export global UiActions {
+    callback seek-lyric(int);
+}
+
 component LyricLineItem inherits Rectangle {
     in property <string> line-text;
     in property <string> time-label;
+    in property <int> line-index;
     in property <bool> active;
     in property <bool> timed;
+    callback seek-requested(int);
     height: line-content.preferred-height;
     border-radius: 8px;
     background: active ? #282b35 : transparent;
@@ -44,6 +50,9 @@ component LyricLineItem inherits Rectangle {
             font-size: 10px;
             vertical-alignment: center;
         }
+    }
+    if root.timed : TouchArea {
+        clicked => { root.seek-requested(root.line-index); }
     }
 }
 
@@ -127,8 +136,10 @@ export component AppWindow inherits Window {
                     for row[index] in PlaybackData.lyric-rows: LyricLineItem {
                         line-text: row.text;
                         time-label: row.time-label;
+                        line-index: index;
                         active: row.is-active;
                         timed: row.is-timed;
+                        seek-requested(index) => { UiActions.seek-lyric(index); }
                     }
                 }
             }

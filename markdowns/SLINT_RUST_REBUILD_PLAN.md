@@ -114,7 +114,7 @@ Security requirements:
 - Bind to `127.0.0.1` only. Do not bind `0.0.0.0`.
 - Generate a cryptographically random per-install bearer token. Persist it with user-only access and never log it, place it in command-line arguments, or expose it to the UI.
 - Require bearer authentication on functional routes; CORS is not authentication.
-- Restrict accepted methods, headers, origins, request body size, header size, and request frequency.
+- Restrict accepted methods, headers, origins, request body size, and request frequency. The current bridge applies wildcard CORS with bearer auth on every functional route for compatibility; validate the actual Spotify origin and narrow the allow-list before release.
 - Keep payload field/array/string/timing bounds in `domain.rs`; reject malformed payloads without changing state.
 - Permit artwork only from approved HTTPS Spotify CDN hosts; never proxy artwork or lyrics.
 - Return short-lived seek commands so a reconnecting or stalled companion cannot replay old seeks.
@@ -193,21 +193,24 @@ Playback requirements:
 - [x] Add validated demo snapshot mode (`--demo`) and display track metadata, timed lyrics, and active-line styling.
 - [ ] Split the root Slint view into lyric list, track header, connection/status view, and settings components.
 - [ ] Render all lyric statuses, artwork fallback, and long text safely.
-- [ ] Implement active-line auto-follow, manual scroll suspension, return-to-current, and seek callbacks.
+- [x] Add click handling for timed lyrics; validate the current track/line and queue an expiring seek command.
+- [ ] Implement active-line auto-follow, manual scroll suspension, and return-to-current.
 - [ ] Test resizing, keyboard navigation, high DPI, long lyrics, and reduced motion.
 
 **Exit:** playback state can be exercised with deterministic fixtures without Spotify installed.
 
 ### Phase 3 — Bridge protocol and embedded server
 
-- [ ] Select a maintained HTTP server stack through a short Windows spike; verify body/header limits, lifecycle, and testability.
+- [x] Select Axum 0.8 with Tokio and compile/test it on the Windows toolchain; verify request handling and lifecycle behavior.
 - [ ] Document protocol version and exact request/response shapes.
-- [ ] Implement loopback-only listener, random token storage, bearer auth, CORS/preflight, request limits, and rate limits.
-- [ ] Wire valid snapshots into the same playback-state API used by tests; emit UI updates without blocking bridge handlers.
-- [ ] Implement health, short-lived seek commands, toggle, port-collision handling, and graceful shutdown.
-- [ ] Add route tests for unauthenticated, malformed, oversized, valid, preflight, collision, and replay cases.
+- [x] Implement a `127.0.0.1:17389` listener, per-user random token persistence, constant-time bearer comparison, authenticated health, CORS/preflight, body/header caps, and request rate limiting.
+- [x] Wire accepted snapshots into the shared playback state; the Slint event loop polls state and only redraws when the visible playback revision changes.
+- [x] Implement health, expiring seek commands, toggle signaling, port-collision errors, and graceful server shutdown.
+- [x] Add route tests for unauthenticated, malformed, oversized, valid snapshots, preflight, toggle signaling, request rate limits, seek field compatibility, token persistence, and command expiry.
+- [x] Add a live-socket integration test that verifies the running loopback listener, authenticated health response, and missing-token rejection.
+- [ ] Add a port-collision startup test that verifies the user-facing bind error.
 
-**Exit:** simulated companion can drive the app through the real loopback protocol securely.
+**Exit:** simulated companion drives the app through the real loopback socket; live authenticated listener coverage passes, while port-collision startup coverage and actual Spicetify token injection remain.
 
 ### Phase 4 — Windows integration
 
@@ -325,6 +328,6 @@ README.md
 
 1. Run `cargo run --manifest-path app/Cargo.toml -- --demo` and visually inspect the window on Windows.
 2. Measure optimized startup, idle memory/CPU, and scrolling; the Rust release build currently compiles, but runtime metrics are not recorded.
-3. Add follow/browse state and seek-intent callbacks to the typed Rust-Slint model.
-4. Select the HTTP stack and security/token provisioning design before exposing any bridge route.
-5. Implement the authenticated loopback bridge and wire accepted snapshots into the same playback state.
+3. Implement active-line auto-follow, manual-scroll suspension, and return-to-current behavior.
+4. Verify port-collision startup diagnostics and improve the app's error presentation.
+5. Implement and test safe Windows Spicetify companion installation with per-user token injection.

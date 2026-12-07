@@ -8,7 +8,9 @@ spotipop is built with **Rust and Slint**. Slint renders the desktop UI directly
 
 ## Current status
 
-The native Slint window now renders validated playback state, including a demo lyric list with active-line styling. The Spotify bridge, live companion updates, lyric seeking/follow behavior, settings, Windows tray integration, and installer are still under development.
+The native Slint window renders validated playback state, including a demo lyric list with active-line styling. The Rust bridge now binds to `127.0.0.1:17389`, validates bearer-authenticated snapshots, and feeds playback state into the UI. Clicking a timed lyric queues a short-lived seek command. The Spicetify companion installation/token provisioning, active-line follow behavior, settings, Windows tray integration, and installer remain under development.
+
+On normal launch, SpotiPop creates a per-user bridge token under `%APPDATA%\\SpotiPop\\bridge-token`. Do not share that file. The `--demo` preview does not start the bridge.
 
 ## Prerequisites
 

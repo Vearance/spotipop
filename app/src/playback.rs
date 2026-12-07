@@ -9,7 +9,7 @@ const DISCONNECT_AFTER: Duration = Duration::from_secs(6);
 const SEEK_THRESHOLD_MS: f64 = 1_800.0;
 const RETIRED_SESSION_LIMIT: usize = 20;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct PlaybackState {
     snapshot: Option<Snapshot>,
     lines: Vec<LyricLine>,
@@ -104,6 +104,30 @@ impl PlaybackState {
 
         let time = line.time?;
         (time.is_finite() && time >= 0.0 && time <= snapshot.duration).then_some(time)
+    }
+
+    pub fn seek_target_at_index(&self, index: usize, now: Instant) -> Option<(String, f64)> {
+        let snapshot = self.snapshot.as_ref()?;
+        let line = self.lines.get(index)?;
+        Some((snapshot.track_id.clone(), self.seek_position(line, now)?))
+    }
+
+    pub fn validated_seek_target(
+        &self,
+        track_id: &str,
+        position: f64,
+        now: Instant,
+    ) -> Option<f64> {
+        let snapshot = self.snapshot.as_ref()?;
+        (self.is_fresh(now)
+            && snapshot.track_id == track_id
+            && position.is_finite()
+            && (0.0..=snapshot.duration).contains(&position))
+        .then_some(position)
+    }
+
+    pub fn sequence(&self) -> Option<u64> {
+        self.snapshot.as_ref().map(|snapshot| snapshot.sequence)
     }
 
     pub fn connection_status(&self, now: Instant) -> &'static str {
@@ -356,6 +380,11 @@ mod tests {
             playback.seek_position(&playback.lines()[0].clone(), start),
             Some(1_000.0)
         );
+        assert_eq!(
+            playback.seek_target_at_index(0, start),
+            Some(("track".to_owned(), 1_000.0))
+        );
+        assert_eq!(playback.seek_target_at_index(10, start), None);
         assert_eq!(
             playback.seek_position(&playback.lines()[3].clone(), start),
             None

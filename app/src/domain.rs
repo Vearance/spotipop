@@ -35,6 +35,21 @@ pub enum LyricStatus {
     AuthRequired,
 }
 
+impl LyricStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Loading => "loading",
+            Self::Unavailable => "unavailable",
+            Self::Error => "error",
+            Self::Idle => "idle",
+            Self::Unsupported => "unsupported",
+            Self::RateLimited => "rate_limited",
+            Self::AuthRequired => "auth_required",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
