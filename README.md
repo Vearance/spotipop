@@ -8,7 +8,7 @@ spotipop is built with **Rust and Slint**. Slint renders the desktop UI directly
 
 ## Current status
 
-The native Slint window and the initial Rust domain/playback model are in place. The Spotify bridge, live lyric rendering, settings, Windows tray integration, and installer are still under development.
+The native Slint window now renders validated playback state, including a demo lyric list with active-line styling. The Spotify bridge, live companion updates, lyric seeking/follow behavior, settings, Windows tray integration, and installer are still under development.
 
 ## Prerequisites
 
@@ -20,6 +20,12 @@ The native Slint window and the initial Rust domain/playback model are in place.
 
 ```powershell
 cargo run --manifest-path app/Cargo.toml
+```
+
+Preview the lyrics UI with a built-in sample snapshot:
+
+```powershell
+cargo run --manifest-path app/Cargo.toml -- --demo
 ```
 
 Run checks:

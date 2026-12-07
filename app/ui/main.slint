@@ -1,79 +1,148 @@
+import { ScrollView } from "std-widgets.slint";
+
+export struct LyricRow {
+    text: string,
+    time-label: string,
+    is-active: bool,
+    is-timed: bool,
+}
+
+export global PlaybackData {
+    in property <string> connection-label: "Waiting for Spotify";
+
+    in property <string> track-title: "";
+    in property <string> artist: "";
+    in property <string> message: "Open Spotify to get started";
+    in property <bool> has-lyrics: false;
+    in property <[LyricRow]> lyric-rows: [];
+}
+
+component LyricLineItem inherits Rectangle {
+    in property <string> line-text;
+    in property <string> time-label;
+    in property <bool> active;
+    in property <bool> timed;
+    height: line-content.preferred-height;
+    border-radius: 8px;
+    background: active ? #282b35 : transparent;
+
+    line-content := HorizontalLayout {
+        padding: 8px;
+        spacing: 10px;
+        Text {
+            text: root.line-text;
+            color: root.active ? #f4f4f5 : #a1a1aa;
+            font-size: root.active ? 17px : 15px;
+            font-weight: root.active ? 700 : 400;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.timed ? root.time-label : "";
+            color: #737580;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+    }
+}
 
 export component AppWindow inherits Window {
     title: "SpotiPop";
     width: 420px;
-    height: 300px;
-
+    height: 430px;
     background: #111318;
 
     VerticalLayout {
-        padding: 22px;
+        padding: 20px;
         spacing: 12px;
 
-        Rectangle {
+        HorizontalLayout {
             height: 42px;
-            background: transparent;
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle {
-                    width: 34px;
-                    height: 34px;
-                    border-radius: 10px;
-                    background: #1ed760;
-                    Text {
-                        text: "S";
-                        color: #101410;
-                        font-size: 19px;
-                        font-weight: 700;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 2px;
-                    Text {
-                        text: "SpotiPop";
-                        color: #f4f4f5;
-                        font-size: 17px;
-                        font-weight: 700;
-                    }
-                    Text {
-                        text: "Lyrics, right where you need them.";
-                        color: #a1a1aa;
-                        font-size: 11px;
-                    }
-                }
-                Rectangle { background: transparent; }
+            spacing: 10px;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: #1ed760;
                 Text {
-                    text: "Waiting for Spotify";
-                    color: #c5c6ce;
-                    font-size: 11px;
+                    text: "S";
+                    color: #101410;
+                    font-size: 19px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
                     vertical-alignment: center;
                 }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: "SpotiPop";
+                    color: #f4f4f5;
+                    font-size: 17px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "Lyrics, right where you need them.";
+                    color: #a1a1aa;
+                    font-size: 11px;
+                }
+            }
+            Rectangle { background: transparent; }
+            Text {
+                text: PlaybackData.connection-label;
+                color: #c5c6ce;
+                font-size: 10px;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: PlaybackData.track-title == "" ? "NOW PLAYING" : PlaybackData.track-title;
+                color: #f4f4f5;
+                font-size: PlaybackData.track-title == "" ? 10px : 14px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: PlaybackData.artist;
+                color: #a1a1aa;
+                font-size: 11px;
+                overflow: elide;
             }
         }
 
         Rectangle {
+            vertical-stretch: 1;
             border-radius: 14px;
             background: #191b22;
-            VerticalLayout {
-                padding: 20px;
-                alignment: center;
-                spacing: 9px;
-                Text {
-                    text: "NOW PLAYING";
-                    color: #8e909a;
-                    font-size: 10px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
+
+            if PlaybackData.has-lyrics : ScrollView {
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    for row[index] in PlaybackData.lyric-rows: LyricLineItem {
+                        line-text: row.text;
+                        time-label: row.time-label;
+                        active: row.is-active;
+                        timed: row.is-timed;
+                    }
                 }
+            }
+            if !PlaybackData.has-lyrics : VerticalLayout {
+                alignment: center;
+                padding: 24px;
+                spacing: 10px;
                 Text {
-                    text: "Your next song";
+                    text: PlaybackData.message;
                     color: #f4f4f5;
-                    font-size: 21px;
-                    font-weight: 700;
+                    font-size: 15px;
+                    font-weight: 600;
                     horizontal-alignment: center;
+                    wrap: word-wrap;
                 }
                 Text {
                     text: "Play something in Spotify and your lyrics will show up here.";
@@ -84,8 +153,6 @@ export component AppWindow inherits Window {
                 }
             }
         }
-
-        Rectangle { background: transparent; }
 
         Text {
             text: "SPOTIFY LYRICS COMPANION  ·  v0.1.0";

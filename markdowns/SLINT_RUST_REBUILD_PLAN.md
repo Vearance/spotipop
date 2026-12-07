@@ -189,10 +189,11 @@ Playback requirements:
 
 ### Phase 2 — UI structure and playback presentation
 
+- [x] Bind a typed Slint playback model to the Rust playback state.
+- [x] Add validated demo snapshot mode (`--demo`) and display track metadata, timed lyrics, and active-line styling.
 - [ ] Split the root Slint view into lyric list, track header, connection/status view, and settings components.
-- [ ] Add typed Rust-to-Slint view models/callbacks for connection and playback snapshots.
-- [ ] Render timed and plain lyrics, loading/empty/error states, artwork fallback, and long text safely.
-- [ ] Implement active lyric styling, manual scroll suspension, return-to-current, and seek intent.
+- [ ] Render all lyric statuses, artwork fallback, and long text safely.
+- [ ] Implement active-line auto-follow, manual scroll suspension, return-to-current, and seek callbacks.
 - [ ] Test resizing, keyboard navigation, high DPI, long lyrics, and reduced motion.
 
 **Exit:** playback state can be exercised with deterministic fixtures without Spotify installed.
@@ -322,8 +323,8 @@ README.md
 
 ## 11. Immediate next actions
 
-1. Compile and run the new Slint window on Windows; resolve Slint DSL, toolchain, and renderer configuration issues.
-2. Run Rust formatting, tests, and Clippy with warnings denied.
-3. Record a native baseline for release executable size, cold startup, and idle memory/CPU.
-4. Connect the playback state to Slint with a small typed UI model before implementing the local HTTP server.
-5. Select the HTTP stack and security/token provisioning design before exposing any bridge route.
+1. Run `cargo run --manifest-path app/Cargo.toml -- --demo` and visually inspect the window on Windows.
+2. Measure optimized startup, idle memory/CPU, and scrolling; the Rust release build currently compiles, but runtime metrics are not recorded.
+3. Add follow/browse state and seek-intent callbacks to the typed Rust-Slint model.
+4. Select the HTTP stack and security/token provisioning design before exposing any bridge route.
+5. Implement the authenticated loopback bridge and wire accepted snapshots into the same playback state.

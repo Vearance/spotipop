@@ -138,6 +138,18 @@ impl PlaybackState {
         &self.lines
     }
 
+    pub fn track_title(&self) -> &str {
+        self.snapshot
+            .as_ref()
+            .map_or("", |snapshot| snapshot.title.as_str())
+    }
+
+    pub fn artist(&self) -> &str {
+        self.snapshot
+            .as_ref()
+            .map_or("", |snapshot| snapshot.artist.as_str())
+    }
+
     pub fn active_line_id(&self) -> Option<u32> {
         self.active_line_id
     }
