@@ -132,7 +132,7 @@ Implement and test separately from the domain/UI:
 - Native acrylic/transparency only if supported and accessible; solid-color fallback is mandatory.
 - Clean shutdown of bridge, hotkey registrations, and tray resources.
 
-Select maintained Rust crates or narrow Win32 bindings only after a Windows spike. Avoid spreading Windows handles or unsafe code into core playback modules.
+Use Slint 1.19.1's `unstable-winit-030` accessor only in the app shell for window sizing bounds and level hints; keep that unstable backend bridge isolated from domain/playback code and revalidate it on Slint upgrades. Select additional maintained Rust crates or narrow Win32 bindings only after a Windows spike. Avoid spreading Windows handles or unsafe code into core playback modules.
 
 ### 4.5 Persistence and settings
 
@@ -216,7 +216,7 @@ Playback requirements:
 
 - [x] Use a Windows-safe OS file lock in `%APPDATA%\\SpotiPop\\instance.lock`; secondary launches send the authenticated, versioned `/activate` command to show the existing window and retry while the primary starts.
 - [x] Add a Slint native tray icon with show, hide, and quit menu actions; verify tray appearance and shutdown interactively on Windows before release.
-- [ ] Add window topmost, resize constraints, remembered location/size, DPI, and monitor-edge behavior. Initial geometry persistence is implemented: versioned `%APPDATA%\\SpotiPop\\window-geometry.json`, physical-pixel size/position restore, bounds validation, and atomic replacement are covered by Rust tests. Still verify restoration across monitor/DPI changes and add supported resize constraints/topmost behavior.
+- [ ] Add window topmost, resize constraints, remembered location/size, DPI, and monitor-edge behavior. Implemented: versioned `%APPDATA%\\SpotiPop\\window-geometry.json` persistence with physical-pixel restore, bounds validation, and atomic replacement; Winit-backed 320×300 to 1200×1200 logical-pixel resize bounds; always-on-top window-level request. Compile/test coverage passes, but verify actual topmost behavior and restoration across monitor/DPI changes interactively on Windows.
 - [ ] Add optional global hotkey with conflict reporting and unregister-on-shutdown behavior.
 - [ ] Verify companion toggle and second-launch activation behavior in live cold-start and already-running Windows sessions; lock exclusivity, route action, and live loopback activation have automated coverage.
 

@@ -16,6 +16,7 @@ use bridge::{BridgeService, WindowAction};
 use domain::{LyricLine, LyricStatus, Snapshot};
 use playback::PlaybackState;
 use single_instance::SingleInstanceGuard;
+use slint::winit_030::{WinitWindowAccessor, winit};
 use slint::{ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 use window_geometry::WindowGeometryPersistence;
 
@@ -49,6 +50,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         None => Arc::new(Mutex::new(PlaybackState::default())),
     };
     let window = AppWindow::new()?;
+    configure_window(&window);
     let geometry_persistence = if preview_mode {
         None
     } else {
@@ -195,6 +197,17 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     drop(bridge);
     drop(instance_guard);
     Ok(())
+}
+
+fn configure_window(window: &AppWindow) {
+    let configured = window.window().with_winit_window(|native_window| {
+        native_window.set_min_inner_size(Some(winit::dpi::LogicalSize::new(320.0, 300.0)));
+        native_window.set_max_inner_size(Some(winit::dpi::LogicalSize::new(1_200.0, 1_200.0)));
+        native_window.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
+    });
+    if configured.is_none() {
+        eprintln!("SpotiPop could not apply native window bounds or always-on-top behavior.");
+    }
 }
 
 fn set_window_visibility(window: &AppWindow, visible: bool) -> bool {
