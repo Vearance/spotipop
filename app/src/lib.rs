@@ -1,4 +1,5 @@
 pub mod bridge;
+pub mod diagnostics;
 pub mod domain;
 pub mod playback;
 pub mod single_instance;
@@ -23,6 +24,7 @@ use window_geometry::WindowGeometryPersistence;
 slint::include_modules!();
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    diagnostics::initialize();
     let preview_mode = env::args().any(|argument| argument == "--demo");
     let instance_guard = if preview_mode {
         None
@@ -90,7 +92,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         tray.on_quit_requested(|| {
             if let Err(error) = slint::quit_event_loop() {
-                eprintln!("Could not stop the SpotiPop event loop: {error}");
+                diagnostics::report(format!("Could not stop the SpotiPop event loop: {error}"));
             }
         });
     }
@@ -128,7 +130,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .lock()
                 .is_ok_and(|service| service.enqueue_seek(&track_id, position));
             if !queued {
-                eprintln!("SpotiPop could not queue the lyric seek command.");
+                diagnostics::report("SpotiPop could not queue the lyric seek command.");
             }
         }
     });
@@ -206,7 +208,9 @@ fn configure_window(window: &AppWindow) {
         native_window.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
     });
     if configured.is_none() {
-        eprintln!("SpotiPop could not apply native window bounds or always-on-top behavior.");
+        diagnostics::report(
+            "SpotiPop could not apply native window bounds or always-on-top behavior.",
+        );
     }
 }
 
@@ -218,7 +222,9 @@ fn set_window_visibility(window: &AppWindow, visible: bool) -> bool {
         platform_window.hide()
     };
     if let Err(error) = result {
-        eprintln!("Could not change SpotiPop window visibility: {error}");
+        diagnostics::report(format!(
+            "Could not change SpotiPop window visibility: {error}"
+        ));
         false
     } else {
         true

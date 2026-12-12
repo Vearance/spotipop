@@ -2,7 +2,7 @@
 
 fn main() {
     if let Err(error) = spotipop_lib::run() {
-        eprintln!("Failed to launch SpotiPop: {error}");
+        spotipop_lib::diagnostics::report(format!("Failed to launch SpotiPop: {error}"));
         std::process::exit(1);
     }
 }

@@ -225,7 +225,7 @@ Playback requirements:
 ### Phase 5 — Settings and resilience
 
 - [ ] Port supported appearance, lyric-follow, window, and shortcut settings to a versioned schema. Window geometry currently has its own versioned file; this is not yet the shared application settings schema.
-- [ ] Add validation, atomic persistence, file-watch/reload policy, and user-visible diagnostics. Geometry validation and atomic writes are implemented, but broader settings validation/recovery and user-visible diagnostics remain.
+- [ ] Add validation, atomic persistence, file-watch/reload policy, and user-visible diagnostics. Geometry validation, atomic writes, corrupt/unsupported geometry backups, and a bounded per-user diagnostic log are implemented; shared settings validation/recovery, settings UI, and broader diagnostics remain.
 - [ ] Handle corrupted settings, permission errors, invalid fonts/colors, network timeouts, companion restarts, and bridge port conflicts.
 - [ ] Add reset/recovery path that never deletes unrelated Spotify/Spicetify configuration.
 

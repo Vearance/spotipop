@@ -99,6 +99,23 @@ try {
     }
     Assert-Equal $priorExtension ([IO.File]::ReadAllText($extensionPath)) 'A failed apply must restore the previous extension file.'
     if (Test-Path -LiteralPath $script:ManifestPath) { throw 'A failed apply must not save an active installation record.' }
+
+    $beforeUnsafeUninstallConfig = [IO.File]::ReadAllText($script:ConfigPath)
+    $beforeUnsafeUninstallExtension = [IO.File]::ReadAllText($extensionPath)
+    $outsideBackup = Join-Path $testRoot 'outside-backup'
+    $unsafeManifest = [ordered]@{
+        config = $script:ConfigPath
+        extension = $extensionPath
+        backupDirectory = $outsideBackup
+        hadExtension = $false
+    } | ConvertTo-Json
+    [IO.File]::WriteAllText($script:ManifestPath, $unsafeManifest)
+    $unsafeManifestRejected = $false
+    try { Uninstall-Companion } catch { $unsafeManifestRejected = $true }
+    if (-not $unsafeManifestRejected) { throw 'Uninstall must reject backup paths outside SpotiPop app data.' }
+    Assert-Equal $beforeUnsafeUninstallConfig ([IO.File]::ReadAllText($script:ConfigPath)) 'Rejected manifest must not modify the Spicetify config.'
+    Assert-Equal $beforeUnsafeUninstallExtension ([IO.File]::ReadAllText($extensionPath)) 'Rejected manifest must not modify the extension.'
+    if (-not (Test-Path -LiteralPath $script:ManifestPath -PathType Leaf)) { throw 'Rejected manifest must remain available for diagnosis.' }
 } finally {
     Remove-Item Env:\SPOTIPOP_FAIL_APPLY -ErrorAction SilentlyContinue
     $env:PATH = $oldPath
