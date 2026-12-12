@@ -52,7 +52,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         None => Arc::new(Mutex::new(PlaybackState::default())),
     };
     let window = AppWindow::new()?;
-    configure_window(&window);
+    let (tray_icon_image, window_icon) = spotipop_icon()?;
     let geometry_persistence = if preview_mode {
         None
     } else {
@@ -68,7 +68,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     if let Some(tray) = &tray {
-        tray.set_tray_image(tray_icon_image());
+        tray.set_tray_image(tray_icon_image);
 
         let weak_window = window.as_weak();
         let show_visible = Rc::clone(&visible);
@@ -110,6 +110,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let timer_playback = Arc::clone(&playback);
     let timer_bridge = bridge.clone();
     let timer_geometry_persistence = geometry_persistence.clone();
+    let mut native_window_configured = false;
     let mut last_geometry_save = Instant::now();
     let seek_playback = Arc::clone(&playback);
     let seek_bridge = bridge.clone();
@@ -134,11 +135,41 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    window.global::<UiActions>().on_drag_window({
+        let weak_window = window.as_weak();
+        move || {
+            if let Some(window) = weak_window.upgrade() {
+                window.window().with_winit_window(|native_window| {
+                    if let Err(error) = native_window.drag_window() {
+                        diagnostics::report(format!("Could not move borderless window: {error}"));
+                    }
+                });
+            }
+        }
+    });
+    window.global::<UiActions>().on_resize_window({
+        let weak_window = window.as_weak();
+        move || {
+            if let Some(window) = weak_window.upgrade() {
+                window.window().with_winit_window(|native_window| {
+                    if let Err(error) =
+                        native_window.drag_resize_window(winit::window::ResizeDirection::SouthEast)
+                    {
+                        diagnostics::report(format!("Could not resize borderless window: {error}"));
+                    }
+                });
+            }
+        }
+    });
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, Duration::from_millis(200), move || {
         let Some(window) = weak_window.upgrade() else {
             return;
         };
+
+        if !native_window_configured {
+            native_window_configured = configure_window(&window, window_icon.clone());
+        }
 
         let window_action = timer_bridge.as_ref().and_then(|bridge| {
             bridge
@@ -178,10 +209,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             sequence: state.sequence(),
             active_line_id: state.active_line_id(),
             recenter_generation: state.recenter_generation(),
-            message: state.message(now),
         };
         if last_revision != Some(revision) {
-            update_window(&window, &state, now, preview_mode);
+            update_window(&window, &state, now);
             last_revision = Some(revision);
         }
     });
@@ -201,17 +231,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn configure_window(window: &AppWindow) {
+fn configure_window(window: &AppWindow, icon: winit::window::Icon) -> bool {
     let configured = window.window().with_winit_window(|native_window| {
         native_window.set_min_inner_size(Some(winit::dpi::LogicalSize::new(320.0, 300.0)));
         native_window.set_max_inner_size(Some(winit::dpi::LogicalSize::new(1_200.0, 1_200.0)));
+        native_window.set_decorations(false);
         native_window.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
+        native_window.set_window_icon(Some(icon));
     });
-    if configured.is_none() {
-        diagnostics::report(
-            "SpotiPop could not apply native window bounds or always-on-top behavior.",
-        );
-    }
+    configured.is_some()
 }
 
 fn set_window_visibility(window: &AppWindow, visible: bool) -> bool {
@@ -231,32 +259,23 @@ fn set_window_visibility(window: &AppWindow, visible: bool) -> bool {
     }
 }
 
-fn tray_icon_image() -> slint::Image {
-    const SIZE: u32 = 32;
-    let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(SIZE, SIZE);
-    let bytes = pixels.make_mut_bytes();
-
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let dx = x as i32 - 16;
-            let dy = y as i32 - 16;
-            let inside_circle = dx * dx + dy * dy <= 225;
-            let inside_wave = (9..=11).contains(&x) && (12..=20).contains(&y)
-                || (15..=17).contains(&x) && (8..=24).contains(&y)
-                || (21..=23).contains(&x) && (12..=20).contains(&y);
-            let color = if inside_wave && inside_circle {
-                [255, 255, 255, 255]
-            } else if inside_circle {
-                [30, 215, 96, 255]
-            } else {
-                [0, 0, 0, 0]
-            };
-            let offset = ((y * SIZE + x) * 4) as usize;
-            bytes[offset..offset + 4].copy_from_slice(&color);
-        }
-    }
-
-    slint::Image::from_rgba8(pixels)
+fn spotipop_icon() -> Result<(slint::Image, winit::window::Icon), Box<dyn std::error::Error>> {
+    const TRAY_SIZE: u32 = 32;
+    let icon = image::load_from_memory_with_format(
+        include_bytes!("../resources/spotipop.png"),
+        image::ImageFormat::Png,
+    )?
+    .to_rgba8();
+    let pixels = image::imageops::resize(
+        &icon,
+        TRAY_SIZE,
+        TRAY_SIZE,
+        image::imageops::FilterType::Lanczos3,
+    );
+    let tray_icon =
+        SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(pixels.as_raw(), TRAY_SIZE, TRAY_SIZE);
+    let window_icon = winit::window::Icon::from_rgba(pixels.into_raw(), TRAY_SIZE, TRAY_SIZE)?;
+    Ok((slint::Image::from_rgba8(tray_icon), window_icon))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -265,15 +284,9 @@ struct UiRevision {
     sequence: Option<u64>,
     active_line_id: Option<u32>,
     recenter_generation: u64,
-    message: &'static str,
 }
 
-pub fn update_window(
-    window: &AppWindow,
-    playback: &PlaybackState,
-    now: Instant,
-    preview_mode: bool,
-) {
+pub fn update_window(window: &AppWindow, playback: &PlaybackState, now: Instant) {
     let view = window.global::<PlaybackData>();
     let connected = playback.connection_status(now) == "connected";
     let rows = playback
@@ -281,25 +294,12 @@ pub fn update_window(
         .iter()
         .map(|line| LyricRow {
             text: SharedString::from(line.text.as_str()),
-            time_label: line.time.map(format_timestamp).unwrap_or_default().into(),
+
             is_active: playback.active_line_id() == Some(line.id),
             is_timed: line.time.is_some(),
         })
         .collect::<Vec<_>>();
 
-    view.set_connection_label(
-        if preview_mode {
-            "Demo preview"
-        } else if connected {
-            "Spotify connected"
-        } else {
-            "Waiting for Spotify"
-        }
-        .into(),
-    );
-    view.set_track_title(playback.track_title().into());
-    view.set_artist(playback.artist().into());
-    view.set_message(playback.message(now).into());
     view.set_has_lyrics(connected && !rows.is_empty());
     view.set_recenter_generation(playback.recenter_generation() as i32);
     view.set_lyric_rows(ModelRc::new(VecModel::from(rows)));
@@ -342,21 +342,9 @@ fn demo_snapshot() -> Snapshot {
     }
 }
 
-fn format_timestamp(milliseconds: f64) -> String {
-    let total_seconds = (milliseconds / 1_000.0).floor() as u64;
-    format!("{:02}:{:02}", total_seconds / 60, total_seconds % 60)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{demo_snapshot, format_timestamp};
-
-    #[test]
-    fn timestamps_are_formatted_as_minutes_and_seconds() {
-        assert_eq!(format_timestamp(0.0), "00:00");
-        assert_eq!(format_timestamp(65_900.0), "01:05");
-        assert_eq!(format_timestamp(3_600_000.0), "60:00");
-    }
+    use super::demo_snapshot;
 
     #[test]
     fn demo_snapshot_passes_the_production_validation_rules() {
