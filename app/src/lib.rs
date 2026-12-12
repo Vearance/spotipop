@@ -2,9 +2,10 @@ pub mod bridge;
 pub mod domain;
 pub mod playback;
 pub mod single_instance;
+mod window_geometry;
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     env,
     rc::Rc,
     sync::{Arc, Mutex},
@@ -16,6 +17,7 @@ use domain::{LyricLine, LyricStatus, Snapshot};
 use playback::PlaybackState;
 use single_instance::SingleInstanceGuard;
 use slint::{ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use window_geometry::WindowGeometryPersistence;
 
 slint::include_modules!();
 
@@ -47,6 +49,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         None => Arc::new(Mutex::new(PlaybackState::default())),
     };
     let window = AppWindow::new()?;
+    let geometry_persistence = if preview_mode {
+        None
+    } else {
+        let persistence = WindowGeometryPersistence::load();
+        persistence.apply(window.window());
+        Some(Rc::new(RefCell::new(persistence)))
+    };
     let visible = Rc::new(Cell::new(true));
     let tray = if preview_mode {
         None
@@ -96,6 +105,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let timer_visible = Rc::clone(&visible);
     let timer_playback = Arc::clone(&playback);
     let timer_bridge = bridge.clone();
+    let timer_geometry_persistence = geometry_persistence.clone();
+    let mut last_geometry_save = Instant::now();
     let seek_playback = Arc::clone(&playback);
     let seek_bridge = bridge.clone();
     window.global::<UiActions>().on_seek_lyric(move |index| {
@@ -146,6 +157,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         let now = Instant::now();
+        if now.duration_since(last_geometry_save) >= Duration::from_secs(1) {
+            if let Some(persistence) = &timer_geometry_persistence
+                && let Ok(mut persistence) = persistence.try_borrow_mut()
+            {
+                persistence.save_if_changed(window.window());
+            }
+            last_geometry_save = now;
+        }
         let Ok(mut state) = timer_playback.lock() else {
             return;
         };
@@ -164,6 +183,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     window.run()?;
+    if let Some(persistence) = &geometry_persistence
+        && let Ok(mut persistence) = persistence.try_borrow_mut()
+    {
+        persistence.save_if_changed(window.window());
+    }
     drop(timer);
     drop(tray);
     drop(window);

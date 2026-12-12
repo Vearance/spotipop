@@ -216,7 +216,7 @@ Playback requirements:
 
 - [x] Use a Windows-safe OS file lock in `%APPDATA%\\SpotiPop\\instance.lock`; secondary launches send the authenticated, versioned `/activate` command to show the existing window and retry while the primary starts.
 - [x] Add a Slint native tray icon with show, hide, and quit menu actions; verify tray appearance and shutdown interactively on Windows before release.
-- [ ] Add window topmost, resize constraints, remembered location/size, DPI, and monitor-edge behavior.
+- [ ] Add window topmost, resize constraints, remembered location/size, DPI, and monitor-edge behavior. Initial geometry persistence is implemented: versioned `%APPDATA%\\SpotiPop\\window-geometry.json`, physical-pixel size/position restore, bounds validation, and atomic replacement are covered by Rust tests. Still verify restoration across monitor/DPI changes and add supported resize constraints/topmost behavior.
 - [ ] Add optional global hotkey with conflict reporting and unregister-on-shutdown behavior.
 - [ ] Verify companion toggle and second-launch activation behavior in live cold-start and already-running Windows sessions; lock exclusivity, route action, and live loopback activation have automated coverage.
 
@@ -224,8 +224,8 @@ Playback requirements:
 
 ### Phase 5 — Settings and resilience
 
-- [ ] Port supported appearance, lyric-follow, window, and shortcut settings to a versioned schema.
-- [ ] Add validation, atomic persistence, file-watch/reload policy, and user-visible diagnostics.
+- [ ] Port supported appearance, lyric-follow, window, and shortcut settings to a versioned schema. Window geometry currently has its own versioned file; this is not yet the shared application settings schema.
+- [ ] Add validation, atomic persistence, file-watch/reload policy, and user-visible diagnostics. Geometry validation and atomic writes are implemented, but broader settings validation/recovery and user-visible diagnostics remain.
 - [ ] Handle corrupted settings, permission errors, invalid fonts/colors, network timeouts, companion restarts, and bridge port conflicts.
 - [ ] Add reset/recovery path that never deletes unrelated Spotify/Spicetify configuration.
 
