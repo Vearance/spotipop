@@ -120,10 +120,11 @@ export component AppWindow inherits Window {
     }
 
     TouchArea {
-        x: parent.width - 16px;
-        y: parent.height - 16px;
-        width: 16px;
-        height: 16px;
+        x: parent.width - 28px;
+        y: parent.height - 28px;
+        width: 28px;
+        height: 28px;
+
         pointer-event(event) => {
             if event.kind == PointerEventKind.down { UiActions.resize-window(); }
         }

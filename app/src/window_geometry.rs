@@ -13,7 +13,7 @@ use uuid::Uuid;
 const SETTINGS_VERSION: u32 = 1;
 const MIN_WIDTH: u32 = 280;
 const MAX_WIDTH: u32 = 2_000;
-const MIN_HEIGHT: u32 = 240;
+const MIN_HEIGHT: u32 = 160;
 const MAX_HEIGHT: u32 = 1_600;
 const MIN_POSITION: i32 = -32_768;
 const MAX_POSITION: i32 = 32_768;

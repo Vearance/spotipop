@@ -233,8 +233,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 fn configure_window(window: &AppWindow, icon: winit::window::Icon) -> bool {
     let configured = window.window().with_winit_window(|native_window| {
-        native_window.set_min_inner_size(Some(winit::dpi::LogicalSize::new(320.0, 300.0)));
+        native_window.set_min_inner_size(Some(winit::dpi::LogicalSize::new(280.0, 160.0)));
         native_window.set_max_inner_size(Some(winit::dpi::LogicalSize::new(1_200.0, 1_200.0)));
+        native_window.set_resizable(true);
         native_window.set_decorations(false);
         native_window.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
         native_window.set_window_icon(Some(icon));
